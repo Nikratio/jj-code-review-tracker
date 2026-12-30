@@ -25,10 +25,17 @@ const extension = {
 };
 
 /** @type {import("esbuild").BuildOptions} */
-const unitTests = {
+const tests = {
   ...common,
-  entryPoints: ["src/test/unit/*.test.ts"],
-  outdir: "out/test/unit",
+  entryPoints: [
+    "src/test/unit/*.test.ts",
+    "src/test/vscode/*.test.ts",
+    "src/test/vscode/run.ts",
+    "src/test/vscode/suite.ts",
+  ],
+  outbase: "src/test",
+  outdir: "out/test",
+  // This includes the module `vscode`.
   packages: "external",
   sourcemap: "inline",
 };
@@ -39,8 +46,8 @@ async function main() {
     await context.watch();
   } else if (test) {
     // Bundles of deleted test files would otherwise still run.
-    fs.rmSync(unitTests.outdir, { recursive: true, force: true });
-    await esbuild.build(unitTests);
+    fs.rmSync(tests.outdir, { recursive: true, force: true });
+    await esbuild.build(tests);
   } else {
     await esbuild.build(extension);
   }

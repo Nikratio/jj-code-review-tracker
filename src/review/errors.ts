@@ -36,13 +36,14 @@ export class StaleStateError extends Error {
 export class PathCollisionError extends Error {
   override readonly name = "PathCollisionError";
 
+  /** @param collidingPath The path that has to be removed from the shadow. */
   constructor(
     readonly path: string,
     readonly collidingPath: string,
   ) {
     super(
       `"${path}" and "${collidingPath}" can't exist at the same time. ` +
-        "Mark or unmark them together.",
+        `Mark or unmark "${collidingPath}" first.`,
     );
   }
 }

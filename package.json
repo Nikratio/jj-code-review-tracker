@@ -13,12 +13,129 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onStartupFinished"
+    "onStartupFinished",
+    "onFileSystem:jj-review"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
       "description": "JJ Review runs jj and git in the workspace."
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "jjReview",
+          "title": "JJ Review",
+          "icon": "resources/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "jjReview": [
+        {
+          "id": "jjReview.files",
+          "name": "JJ Review",
+          "icon": "resources/icon.svg",
+          "when": "jjReview.enabled"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "jjReview.refresh",
+        "title": "Refresh",
+        "category": "JJ Review",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "jjReview.undo",
+        "title": "Undo last review mark",
+        "category": "JJ Review"
+      },
+      {
+        "command": "jjReview.viewAsTree",
+        "title": "View as Tree",
+        "category": "JJ Review",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "jjReview.viewAsList",
+        "title": "View as List",
+        "category": "JJ Review",
+        "icon": "$(list-flat)"
+      },
+      {
+        "command": "jjReview.showOnlyUnreviewed",
+        "title": "Show only unreviewed",
+        "category": "JJ Review"
+      },
+      {
+        "command": "jjReview.showAll",
+        "title": "✓ Show only unreviewed",
+        "category": "JJ Review"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "jjReview.viewAsTree",
+          "when": "view == jjReview.files && !jjReview.isTree",
+          "group": "navigation@1"
+        },
+        {
+          "command": "jjReview.viewAsList",
+          "when": "view == jjReview.files && jjReview.isTree",
+          "group": "navigation@1"
+        },
+        {
+          "command": "jjReview.refresh",
+          "when": "view == jjReview.files",
+          "group": "navigation@2"
+        },
+        {
+          "command": "jjReview.showOnlyUnreviewed",
+          "when": "view == jjReview.files && !jjReview.onlyUnreviewed",
+          "group": "1_filter"
+        },
+        {
+          "command": "jjReview.showAll",
+          "when": "view == jjReview.files && jjReview.onlyUnreviewed",
+          "group": "1_filter"
+        },
+        {
+          "command": "jjReview.undo",
+          "when": "view == jjReview.files",
+          "group": "2_undo"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "jjReview.refresh",
+          "when": "jjReview.enabled"
+        },
+        {
+          "command": "jjReview.undo",
+          "when": "jjReview.enabled"
+        },
+        {
+          "command": "jjReview.viewAsTree",
+          "when": "false"
+        },
+        {
+          "command": "jjReview.viewAsList",
+          "when": "false"
+        },
+        {
+          "command": "jjReview.showOnlyUnreviewed",
+          "when": "false"
+        },
+        {
+          "command": "jjReview.showAll",
+          "when": "false"
+        }
+      ]
     }
   },
   "scripts": {
@@ -29,7 +146,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:unit": "node esbuild.js --test && mocha --timeout 60000 \"out/test/unit/**/*.test.js\"",
-    "test": "npm run test:unit",
+    "test:vscode": "node esbuild.js && node esbuild.js --test && node out/test/vscode/run.js",
+    "test": "npm run test:unit && npm run test:vscode",
     "package": "vsce package",
     "vscode:prepublish": "npm run check-types && npm run build"
   },

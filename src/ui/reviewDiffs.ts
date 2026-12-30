@@ -1,0 +1,133 @@
+import { posix } from "node:path";
+import * as vscode from "vscode";
+import { hiddenChangesLabel } from "../hiddenChanges";
+import { StaleStateError } from "../review/errors";
+import type { ChangedFile, ReviewableState, ReviewFile } from "../review/state";
+import type { ContentChanges } from "./contentChanges";
+import { reportErrors } from "./errors";
+import { setReviewed } from "./marking";
+import { toReviewUri } from "./reviewUri";
+import type { ReviewSession } from "./session";
+
+/** File mode of a symbolic link in Git. */
+const SYMLINK_MODE = "120000";
+
+const SHOW_WHITESPACE = "Show whitespace changes";
+const MARK_FILE = "Mark file as reviewed";
+
+/** Opens the files of the active changeset in diff editors. */
+export class ReviewDiffs {
+  constructor(
+    private readonly session: ReviewSession,
+    private readonly contentChanges: ContentChanges,
+    private readonly log: vscode.LogOutputChannel,
+  ) {}
+
+  /**
+   * Open the diff of a file with its unreviewed changes.
+   *
+   * If the file is reviewed, open its diff against the parent. If it has
+   * conflicts, open the regular file. If the changeset doesn't change the file,
+   * throw `StaleStateError`.
+   */
+  async open(
+    path: string,
+    options: vscode.TextDocumentShowOptions = {},
+  ): Promise<void> {
+    let { state, file } = this.find(path);
+    if (file.status === "reviewed") {
+      // The file may have changed since the last refresh, and the title of the
+      // diff must not claim that the user has reviewed the new content.
+      await this.session.refresh({ snapshot: true });
+      ({ state, file } = this.find(path));
+    }
+    if (file.status === "conflicted") {
+      const uri = this.session.fileUri(path);
+      await vscode.commands.executeCommand("vscode.open", uri, options);
+      return;
+    }
+
+    const { changeId } = state;
+    const isReviewed = file.status === "reviewed";
+    const side = isReviewed ? "base" : "shadow";
+    const suffix = isReviewed ? "(reviewed)" : "(review)";
+    await vscode.commands.executeCommand(
+      "vscode.diff",
+      toReviewUri({ changeId, side, path }),
+      this.rightSide(state, file),
+      `${posix.basename(path)} ${suffix}`,
+      options,
+    );
+    if (!isReviewed) {
+      void reportErrors(this.log, () => this.explainHiddenChanges(state, file));
+    }
+  }
+
+  private find(path: string): { state: ReviewableState; file: ReviewFile } {
+    const { state } = this.session;
+    if (!state?.reviewable) {
+      throw new StaleStateError();
+    }
+    const file = state.files.find((candidate) => candidate.path === path);
+    if (!file) {
+      throw new StaleStateError();
+    }
+    return { state, file };
+  }
+
+  private rightSide(state: ReviewableState, file: ChangedFile): vscode.Uri {
+    const { path } = file;
+    const entry = state.entries.get(path)?.changeset;
+    // VS Code would show the target of a symbolic link instead of the link.
+    if (!entry || entry.mode === SYMLINK_MODE) {
+      const { changeId } = state;
+      return toReviewUri({ changeId, side: "changeset", path });
+    }
+    return this.session.fileUri(path);
+  }
+
+  /**
+   * If the diff editor displays none of the unreviewed changes of a file, tell
+   * the user about them.
+   */
+  private async explainHiddenChanges(
+    state: ReviewableState,
+    file: ChangedFile,
+  ): Promise<void> {
+    const contentChange = await this.contentChanges.classify(state, file);
+    const label = hiddenChangesLabel(file.unreviewedAspects, contentChange);
+    if (label === undefined) {
+      return;
+    }
+    const actions =
+      contentChange === "whitespace"
+        ? [SHOW_WHITESPACE, MARK_FILE]
+        : [MARK_FILE];
+    const action = await vscode.window.showInformationMessage(
+      `"${file.path}" has unreviewed changes that the diff doesn't show: ${label}.`,
+      ...actions,
+    );
+    if (action === SHOW_WHITESPACE) {
+      await showWhitespaceChanges(this.session.fileUri(file.path));
+    } else if (action === MARK_FILE) {
+      await setReviewed(this.session, state.changeId, [file.path], true);
+    }
+  }
+}
+
+/** Change the setting that hides whitespace changes in the diff of a file. */
+async function showWhitespaceChanges(uri: vscode.Uri): Promise<void> {
+  const name = "ignoreTrimWhitespace";
+  const settings = vscode.workspace.getConfiguration("diffEditor", uri);
+  const values = settings.inspect(name);
+  // If the workspace overrides the user's settings, a change of the latter has no
+  // effect. Otherwise the user's settings are the better place, because the
+  // settings of the workspace are in a file that may be part of the changeset.
+  let target = vscode.ConfigurationTarget.Global;
+  if (values?.workspaceFolderValue !== undefined) {
+    target = vscode.ConfigurationTarget.WorkspaceFolder;
+  } else if (values?.workspaceValue !== undefined) {
+    target = vscode.ConfigurationTarget.Workspace;
+  }
+  await settings.update(name, false, target);
+}

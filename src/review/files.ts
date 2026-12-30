@@ -1,5 +1,5 @@
 import type { TreeDiff } from "./git";
-import type { ChangedFile, PathEntries, ReviewFile } from "./state";
+import type { ChangedFile, FileAspect, PathEntries, ReviewFile } from "./state";
 
 /**
  * Return the entries of all paths that occur in at least one of the diffs.
@@ -99,12 +99,31 @@ function describeFile(
     oldPath,
     change,
     status: unreviewedPaths.length === 0 ? "reviewed" : "unreviewed",
-    modeChangeOnly:
-      unreviewedPaths.length === 1 &&
-      unreviewedPaths[0] === path &&
-      shadow !== undefined &&
-      shadow.oid === changeset?.oid,
+    unreviewedAspects: unreviewedAspects(path, oldPath, entries),
     basePath: paths.find((name) => entries.get(name)?.base),
     shadowPath: paths.find((name) => entries.get(name)?.shadow),
   };
+}
+
+function unreviewedAspects(
+  path: string,
+  oldPath: string | undefined,
+  entries: ReadonlyMap<string, PathEntries>,
+): FileAspect[] {
+  // Present only if the rename is unreviewed.
+  const shadowAtOldPath =
+    oldPath === undefined ? undefined : entries.get(oldPath)?.shadow;
+  const { shadow = shadowAtOldPath, changeset } = entries.get(path) ?? {};
+
+  const aspects: FileAspect[] = [];
+  if (shadowAtOldPath) {
+    aspects.push("name");
+  }
+  if (shadow && changeset && shadow.mode !== changeset.mode) {
+    aspects.push("mode");
+  }
+  if (shadow?.oid !== changeset?.oid) {
+    aspects.push("content");
+  }
+  return aspects;
 }

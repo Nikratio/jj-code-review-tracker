@@ -47,6 +47,11 @@ export class TestRepo {
     return repo;
   }
 
+  /** Return the existing repository in the directory *root*. */
+  static at(root: string): TestRepo {
+    return new TestRepo(root);
+  }
+
   /** Add a second jj workspace that shares this repository. */
   addWorkspace(): TestRepo {
     const root = `${this.root}-secondary`;

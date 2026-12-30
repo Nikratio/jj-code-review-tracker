@@ -138,7 +138,10 @@ export class ReviewStore {
     side: Side,
     path: string,
   ): Promise<Buffer | undefined> {
-    const entry = await this.git.entry(state.trees[side], path);
+    const entries = state.entries.get(path);
+    const entry = entries
+      ? entries[side]
+      : await this.git.entry(state.trees[side], path);
     return entry && (await this.git.readBlob(entry.oid));
   }
 
@@ -424,17 +427,18 @@ function checkCollisions(state: ReviewableState, changes: TreeChanges): void {
       kept.add(path);
     }
   }
-  for (const [paths, others] of [
-    [added, kept],
-    [kept, added],
-  ]) {
-    for (const path of paths) {
-      const directory = parentDirectories(path).find((name) =>
-        others.has(name),
-      );
-      if (directory !== undefined) {
-        throw new PathCollisionError(path, directory);
-      }
+  // In both loops, the kept path is the colliding one, because the user has to
+  // mark or unmark it first.
+  for (const path of added) {
+    const directory = parentDirectories(path).find((name) => kept.has(name));
+    if (directory !== undefined) {
+      throw new PathCollisionError(path, directory);
+    }
+  }
+  for (const path of kept) {
+    const directory = parentDirectories(path).find((name) => added.has(name));
+    if (directory !== undefined) {
+      throw new PathCollisionError(directory, path);
     }
   }
 }

@@ -1,1 +1,109 @@
-export function activate(): void {}
+import * as vscode from "vscode";
+import { ReviewStore } from "./review/store";
+import { ContentChanges } from "./ui/contentChanges";
+import { reportErrors } from "./ui/errors";
+import { Panel } from "./ui/panel";
+import { Refresher } from "./ui/refresher";
+import { ReviewDiffs } from "./ui/reviewDiffs";
+import { ReviewFileSystem } from "./ui/reviewFileSystem";
+import { ReviewSession } from "./ui/session";
+import { findWorkspaceRoot } from "./workspace";
+
+const OPEN_COMMAND = "jjReview.open";
+
+/** Access to the user interface, for tests. */
+export interface ExtensionApi {
+  readonly panel: Panel;
+}
+
+/**
+ * Start the extension.
+ *
+ * If no workspace folder is in a jj repository, do nothing and return
+ * `undefined`.
+ */
+export async function activate(
+  context: vscode.ExtensionContext,
+): Promise<ExtensionApi | undefined> {
+  const folders = (vscode.workspace.workspaceFolders ?? [])
+    .filter((folder) => folder.uri.scheme === "file")
+    .map((folder) => folder.uri.fsPath);
+  const root = findWorkspaceRoot(folders);
+  if (root === undefined) {
+    return undefined;
+  }
+
+  const log = vscode.window.createOutputChannel("JJ Review", { log: true });
+  log.info(`Using the jj workspace ${root}`);
+  const session = new ReviewSession(
+    vscode.Uri.file(root),
+    () => openStore(root, log),
+    log,
+  );
+  const firstRefresh = session.refresh({ snapshot: true });
+  const contentChanges = new ContentChanges(session, log);
+  const diffs = new ReviewDiffs(session, contentChanges, log);
+  const panel = new Panel(
+    session,
+    contentChanges,
+    context.workspaceState,
+    OPEN_COMMAND,
+    log,
+  );
+  const refresher = new Refresher(session, log);
+
+  const commands: Record<string, (...args: never[]) => Promise<void>> = {
+    [OPEN_COMMAND]: (path: string) => reportErrors(log, () => diffs.open(path)),
+    "jjReview.refresh": () => refresher.request({ snapshot: true }),
+    "jjReview.undo": () => reportErrors(log, () => undo(session)),
+    "jjReview.viewAsTree": () => panel.setOptions({ layout: "tree" }),
+    "jjReview.viewAsList": () => panel.setOptions({ layout: "list" }),
+    "jjReview.showOnlyUnreviewed": () =>
+      panel.setOptions({ onlyUnreviewed: true }),
+    "jjReview.showAll": () => panel.setOptions({ onlyUnreviewed: false }),
+  };
+  context.subscriptions.push(
+    log,
+    session,
+    panel,
+    refresher,
+    ReviewFileSystem.register(session),
+    panel.view.onDidChangeVisibility(({ visible }) => {
+      if (visible) {
+        void refresher.request({ snapshot: true });
+      }
+    }),
+    ...Object.entries(commands).map(([name, handler]) =>
+      vscode.commands.registerCommand(name, handler),
+    ),
+  );
+  await vscode.commands.executeCommand("setContext", "jjReview.enabled", true);
+  await firstRefresh;
+  return { panel };
+}
+
+/** Open the review store and delete state that is no longer needed. */
+async function openStore(
+  root: string,
+  log: vscode.LogOutputChannel,
+): Promise<ReviewStore> {
+  const store = await ReviewStore.open(root, { logger: log });
+  try {
+    await store.cleanUp();
+  } catch (error) {
+    log.error(error as Error);
+  }
+  return store;
+}
+
+async function undo(session: ReviewSession): Promise<void> {
+  const { state } = session;
+  if (!state?.reviewable) {
+    throw new Error("The active changeset can't be reviewed.");
+  }
+  if (!(await session.undo(state.changeId))) {
+    void vscode.window.showInformationMessage(
+      "There is no review mark to undo in this changeset.",
+    );
+  }
+}

@@ -56,15 +56,20 @@ describe("review store", () => {
       state.files.map((file) =>
         file.status === "conflicted"
           ? file
-          : [file.path, file.change, file.status, file.modeChangeOnly],
+          : [file.path, file.change, file.status, file.unreviewedAspects],
       ),
       [
-        ["binary.bin", "added", "unreviewed", false],
-        ["deleted.txt", "deleted", "unreviewed", false],
-        ['dir/new "näme": [x].txt', "renamed", "unreviewed", false],
-        ["link", "added", "unreviewed", false],
-        ["mode.sh", "modified", "unreviewed", true],
-        ["modified.txt", "modified", "unreviewed", false],
+        ["binary.bin", "added", "unreviewed", ["content"]],
+        ["deleted.txt", "deleted", "unreviewed", ["content"]],
+        [
+          'dir/new "näme": [x].txt',
+          "renamed",
+          "unreviewed",
+          ["name", "content"],
+        ],
+        ["link", "added", "unreviewed", ["content"]],
+        ["mode.sh", "modified", "unreviewed", ["mode"]],
+        ["modified.txt", "modified", "unreviewed", ["content"]],
       ],
     );
     const paths = state.files.map((file) => file.path);
@@ -259,7 +264,7 @@ describe("review store", () => {
     // Reviewing all lines doesn't include the mode change.
     const script = await replace("script", "A\nB\n");
     assert.equal(script.status, "unreviewed");
-    assert.ok(script.modeChangeOnly);
+    assert.deepEqual(script.unreviewedAspects, ["mode"]);
 
     // A deletion is reviewed when no line is left.
     assert.equal((await replace("deleted", "b\n")).status, "unreviewed");

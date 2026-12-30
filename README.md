@@ -41,28 +41,39 @@ the conflicted ones.
 ### Panel
 
 JJ Review has its own icon in the activity bar. A badge on the icon shows the
-number of unreviewed files. The panel contains the files that the changeset
-changes, as a tree or as a list, and can hide the reviewed ones.
+number of unreviewed files, including conflicted ones. The panel contains the
+files that the changeset changes, as a tree or as a list, and can hide the
+reviewed ones. If the workspace has several folders, the panel shows the first
+one that is in a jj repository.
 
 - The checkbox of a file marks the whole file as reviewed, or resets it to
-  unreviewed. In the tree, the checkbox of a folder applies to all files below
-  it, except for conflicted ones.
+  unreviewed. In the tree, the checkbox of a folder applies to all listed files
+  below it, except for conflicted ones. Reviewed files are included even if the
+  panel hides them.
 - A renamed file is one entry with its old and new path.
 - A conflicted file has a conflict icon and no checkbox. A click opens the
   regular file with its conflict markers.
 - Some changes are invisible in the diff editor. If a file has only such
-  changes, its entry has a label: "whitespace changes only", "mode change only",
-  or "line ending or encoding change only".
+  changes, its entry has a label, for example "whitespace changes only", "mode
+  change only", "rename only", or "line ending or encoding change only". When
+  you open the file, a message offers to mark it as reviewed.
 
 ### Review diffs
 
 A click on a file opens a diff between the reviewed content and the working
 copy, so it contains only unreviewed changes. If the file is fully reviewed, the
-diff is against the parent, and its title contains "(reviewed)".
+diff is against the parent, and its title contains "(reviewed)". The title
+doesn't change while the diff is open. To find out if the file was edited after
+you opened the diff, look at the panel.
 
 The right side is the regular file. You can edit it, and all language features
 work. The view options of VS Code's diff editor (side by side or inline) and its
 settings apply as in any other diff.
+
+If you switch to another changeset, the left side of an open diff still shows
+the content from the diff's own changeset. After a restart of VS Code, such a
+diff shows an error until you switch back to its changeset and press "Try
+Again".
 
 ### Marking changes as reviewed
 
@@ -116,7 +127,8 @@ the regular file. Each review diff has a button that opens the regular file.
 
 The panel refreshes when a jj command changes the repository, when you save a
 file, when the VS Code window gets the focus, when the panel becomes visible,
-and when you press the refresh button.
+when you open a reviewed file from the panel, and when you press the refresh
+button.
 
 JJ Review doesn't watch for edits by other programs, so edits by a coding agent
 show up at the next refresh. If you also run the
@@ -157,5 +169,10 @@ npm run package      # creates a .vsix file
 The tests run jj and Git in temporary repositories and ignore your own
 configuration of both. `npm run test:unit` runs only the tests that don't need
 VS Code.
+
+`npm run test:vscode` downloads VS Code and opens a window. To use an installed
+VS Code instead, set the environment variable `VSCODE_TEST_EXECUTABLE` to the
+path of its executable. On a machine without a display, run the command with
+`xvfb-run -a`.
 
 To install the extension, run `code --install-extension` with the `.vsix` file.

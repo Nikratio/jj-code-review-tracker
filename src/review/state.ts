@@ -15,6 +15,9 @@ export type Side = "base" | "shadow" | "changeset";
 /** The entries of one path. A side where the path doesn't exist is absent. */
 export type PathEntries = Readonly<Partial<Record<Side, TreeEntry>>>;
 
+/** The properties of a file that can have unreviewed changes. */
+export type FileAspect = "content" | "mode" | "name";
+
 /** A file with changes that can be marked as reviewed. */
 export interface ChangedFile {
   /** Path in the changeset. If the file is deleted, its last known path. */
@@ -27,8 +30,8 @@ export interface ChangedFile {
    */
   readonly change: "added" | "modified" | "deleted" | "renamed";
   readonly status: "unreviewed" | "reviewed";
-  /** True if the file mode is the only unreviewed change. */
-  readonly modeChangeOnly: boolean;
+  /** Empty if the file is reviewed. */
+  readonly unreviewedAspects: readonly FileAspect[];
   /** Path of the file in the base. Absent if it doesn't exist there. */
   readonly basePath?: string;
   /** Path of the file in the shadow. Absent if it doesn't exist there. */
