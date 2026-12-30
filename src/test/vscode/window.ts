@@ -152,3 +152,20 @@ export async function activeDiff(): Promise<OpenDiff> {
   );
   return { title: tab.label, left, right };
 }
+
+/** Move the focus to one side of the active diff and return its editor. */
+export async function focusSide(
+  side: "left" | "right",
+): Promise<vscode.TextEditor> {
+  const { [side]: document } = await activeDiff();
+  const name = side === "left" ? "focusSecondarySide" : "focusPrimarySide";
+  await vscode.commands.executeCommand(
+    `workbench.action.compareEditor.${name}`,
+  );
+  let editor: vscode.TextEditor | undefined;
+  await eventually(() => {
+    editor = vscode.window.activeTextEditor;
+    assert.equal(editor?.document, document);
+  });
+  return editor!;
+}

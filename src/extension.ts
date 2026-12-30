@@ -3,6 +3,7 @@ import { ReviewStore } from "./review/store";
 import { ContentChanges } from "./ui/contentChanges";
 import { reportErrors } from "./ui/errors";
 import { LineMarker } from "./ui/lineMarking";
+import { type SymbolKind, SymbolNavigation } from "./ui/navigation";
 import { Panel } from "./ui/panel";
 import { Refresher } from "./ui/refresher";
 import { activeReviewDiff, ReviewDiffs } from "./ui/reviewDiffs";
@@ -45,6 +46,7 @@ export async function activate(
   const contentChanges = new ContentChanges(session, log);
   const diffs = new ReviewDiffs(session, contentChanges, log);
   const marker = new LineMarker(session, diffs, log);
+  const navigation = new SymbolNavigation(session, diffs, log);
   const panel = new Panel(
     session,
     contentChanges,
@@ -54,12 +56,25 @@ export async function activate(
   );
   const refresher = new Refresher(session, log);
 
+  const goTo = (kind: SymbolKind) => () =>
+    reportErrors(log, () => navigation.goTo(kind));
+  // The commands with an optional URI have a button in the title of a diff. VS Code
+  // passes the URI only if the user clicks on the button.
   const commands: Record<string, (...args: never[]) => Promise<void>> = {
-    [OPEN_COMMAND]: (path: string) => reportErrors(log, () => diffs.open(path)),
+    [OPEN_COMMAND]: (path: string) =>
+      reportErrors(log, async () => {
+        await diffs.refreshReviewedFile(path);
+        await diffs.open(path);
+      }),
     "jjReview.refresh": () => refresher.request({ snapshot: true }),
-    // VS Code passes a URI only if the user clicks on the button in the title.
     "jjReview.mark": (uri?: vscode.Uri) =>
       reportErrors(log, () => marker.markSelection(uri)),
+    "jjReview.goToDefinition": goTo("definition"),
+    "jjReview.goToTypeDefinition": goTo("typeDefinition"),
+    "jjReview.goToImplementation": goTo("implementation"),
+    "jjReview.goToReferences": goTo("reference"),
+    "jjReview.openRegularFile": (uri?: vscode.Uri) =>
+      reportErrors(log, () => navigation.openRegularFile(uri)),
     "jjReview.undo": () => reportErrors(log, () => undo(session)),
     "jjReview.viewAsTree": () => panel.setOptions({ layout: "tree" }),
     "jjReview.viewAsList": () => panel.setOptions({ layout: "list" }),
@@ -72,6 +87,7 @@ export async function activate(
     session,
     panel,
     refresher,
+    navigation,
     ReviewFileSystem.register(session),
     trackActiveReviewDiff(),
     panel.view.onDidChangeVisibility(({ visible }) => {

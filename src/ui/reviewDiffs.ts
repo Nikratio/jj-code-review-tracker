@@ -22,9 +22,15 @@ export interface ReviewDiff {
   readonly leftVersion: FileVersion;
 }
 
-/** Return the review diff in the active tab. */
-export function activeReviewDiff(): ReviewDiff | undefined {
-  const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+/**
+ * Return the review diff in the active tab of an editor group.
+ *
+ * @param group The default is the active group.
+ */
+export function activeReviewDiff(
+  group = vscode.window.tabGroups.activeTabGroup,
+): ReviewDiff | undefined {
+  const input = group.activeTab?.input;
   if (!(input instanceof vscode.TabInputTextDiff)) {
     return undefined;
   }
@@ -44,6 +50,24 @@ export class ReviewDiffs {
   ) {}
 
   /**
+   * If a file is reviewed, refresh the state to detect new changes to the file.
+   *
+   * Callers should do this before they call `open`. Otherwise the title of the
+   * diff can contain "(reviewed)" although the file has new content.
+   */
+  async refreshReviewedFile(path: string): Promise<void> {
+    const { state } = this.session;
+    if (
+      state?.reviewable &&
+      state.files.some(
+        (file) => file.path === path && file.status === "reviewed",
+      )
+    ) {
+      await this.session.refresh({ snapshot: true });
+    }
+  }
+
+  /**
    * Open the diff of a file with its unreviewed changes.
    *
    * If the file is reviewed, open its diff against the parent. If it has
@@ -54,13 +78,7 @@ export class ReviewDiffs {
     path: string,
     options: vscode.TextDocumentShowOptions = {},
   ): Promise<void> {
-    let { state, file } = this.find(path);
-    if (file.status === "reviewed") {
-      // The file may have changed since the last refresh, and the title of the
-      // diff must not claim that the user has reviewed the new content.
-      await this.session.refresh({ snapshot: true });
-      ({ state, file } = this.find(path));
-    }
+    const { state, file } = this.find(path);
     if (file.status === "conflicted") {
       const uri = this.session.fileUri(path);
       await vscode.commands.executeCommand("vscode.open", uri, options);

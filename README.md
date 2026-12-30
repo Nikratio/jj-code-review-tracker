@@ -67,7 +67,9 @@ doesn't change while the diff is open. To find out if the file was edited after
 you opened the diff, look at the panel.
 
 The right side is the regular file. You can edit it, and all language features
-work. The view options of VS Code's diff editor (side by side or inline) and its
+work. If the file is deleted, the right side is empty. If the file is a symbolic
+link, the right side is read-only and shows the path to which the link points.
+The view options of VS Code's diff editor (side by side or inline) and its
 settings apply as in any other diff.
 
 If you switch to another changeset, the left side of an open diff still shows
@@ -119,21 +121,41 @@ can use it repeatedly, until you close the window.
 
 ### Navigation
 
-In a review diff, Go to Definition (F12), Go to Type Definition, Go to
-Implementation, and Go to References stay in the review. If the target is a
-changed file, its review diff opens. Otherwise the regular file opens, and a
-jump from there can lead back into a review diff. If there are several targets,
-you select one from a list that shows their code.
+On the right side of a review diff, F12 (Go to Definition), Ctrl+F12 or Cmd+F12
+(Go to Implementations), and Shift+F12 (Go to References) stay in the review:
+
+- If the target is in the same file, the cursor moves there.
+- If the target is in another file that the changeset changes, that file opens as
+  if you had clicked on it in the panel, usually as a diff.
+- Otherwise the regular file opens. The keys work the same way there until you
+  close the tab, so the next jump can lead back into a review diff.
+
+If there are several targets, you select one from a list that shows the file,
+the line number, and the code of each target.
+
+"Go to Type Definition in Review" has no key by default. It is in the context
+menu of the editor and in the command palette. The command palette also contains
+the other commands.
+
+In files that you open in another way, the keys have their usual function. The
+same applies to the left side of a review diff. If the target is in another
+file, Ctrl+click and VS Code's own entries in the context menu always open the
+regular file.
 
 Back and Forward work as in the rest of VS Code: they return to the exact
-position, but skip diffs that you have closed. Ctrl+click is unchanged and opens
-the regular file. Each review diff has a button that opens the regular file.
+position, but skip diffs that you have closed. Therefore, a jump from a review
+diff keeps that diff open, even if it was a preview.
+
+The button "Open regular file" in the title of a review diff opens the file in a
+normal editor at the same position. Diffs of deleted files and of symbolic links
+don't have this button. If VS Code's Git extension has an open repository, its
+own button "Open File" does the same and replaces this one.
 
 ### Refresh
 
 The panel refreshes when a jj command changes the repository, when you save a
 file, when the VS Code window gets the focus, when the panel becomes visible,
-when you open a reviewed file from the panel, and when you press the refresh
+when you open the diff of a reviewed file, and when you press the refresh
 button.
 
 JJ Review doesn't watch for edits by other programs, so edits by a coding agent

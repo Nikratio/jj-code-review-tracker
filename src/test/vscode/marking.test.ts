@@ -4,6 +4,7 @@ import { Reviewer, type TestRepo } from "../unit/testRepo";
 import {
   activeDiff,
   eventually,
+  focusSide,
   openRepo,
   PanelDriver,
   refresh,
@@ -256,21 +257,6 @@ describe("marking lines", () => {
 
 function mark(): Thenable<unknown> {
   return vscode.commands.executeCommand("jjReview.mark");
-}
-
-/** Move the focus to one side of the active diff and return its editor. */
-async function focusSide(side: "left" | "right"): Promise<vscode.TextEditor> {
-  const { [side]: document } = await activeDiff();
-  const name = side === "left" ? "focusSecondarySide" : "focusPrimarySide";
-  await vscode.commands.executeCommand(
-    `workbench.action.compareEditor.${name}`,
-  );
-  let editor: vscode.TextEditor | undefined;
-  await eventually(() => {
-    editor = vscode.window.activeTextEditor;
-    assert.equal(editor?.document, document);
-  });
-  return editor!;
 }
 
 /** Put the cursor on the line with the given text. */

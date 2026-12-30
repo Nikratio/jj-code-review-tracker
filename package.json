@@ -81,6 +81,32 @@
         "command": "jjReview.showAll",
         "title": "✓ Show only unreviewed",
         "category": "JJ Review"
+      },
+      {
+        "command": "jjReview.goToDefinition",
+        "title": "Go to Definition in Review",
+        "category": "JJ Review"
+      },
+      {
+        "command": "jjReview.goToTypeDefinition",
+        "title": "Go to Type Definition in Review",
+        "category": "JJ Review"
+      },
+      {
+        "command": "jjReview.goToImplementation",
+        "title": "Go to Implementations in Review",
+        "category": "JJ Review"
+      },
+      {
+        "command": "jjReview.goToReferences",
+        "title": "Go to References in Review",
+        "category": "JJ Review"
+      },
+      {
+        "command": "jjReview.openRegularFile",
+        "title": "Open regular file",
+        "category": "JJ Review",
+        "icon": "$(go-to-file)"
       }
     ],
     "keybindings": [
@@ -88,14 +114,42 @@
         "command": "jjReview.mark",
         "key": "alt+f7",
         "when": "jjReview.isReviewDiff && isInDiffEditor && editorTextFocus"
+      },
+      {
+        "command": "jjReview.goToDefinition",
+        "key": "f12",
+        "when": "jjReview.isInReview && !isInDiffLeftEditor && !inReferenceSearchEditor && editorTextFocus && editorHasDefinitionProvider"
+      },
+      {
+        "command": "jjReview.goToImplementation",
+        "key": "ctrl+f12",
+        "mac": "cmd+f12",
+        "when": "jjReview.isInReview && !isInDiffLeftEditor && !inReferenceSearchEditor && editorTextFocus && editorHasImplementationProvider"
+      },
+      {
+        "command": "jjReview.goToReferences",
+        "key": "shift+f12",
+        "when": "jjReview.isInReview && !isInDiffLeftEditor && !inReferenceSearchEditor && editorTextFocus && editorHasReferenceProvider"
       }
     ],
     "menus": {
+      "editor/context": [
+        {
+          "command": "jjReview.goToTypeDefinition",
+          "when": "jjReview.isInReview && !isInDiffLeftEditor && !inReferenceSearchEditor && editorHasTypeDefinitionProvider",
+          "group": "navigation@1.4"
+        }
+      ],
       "editor/title": [
         {
           "command": "jjReview.mark",
           "when": "jjReview.isReviewDiff && isInDiffEditor",
           "group": "navigation@1"
+        },
+        {
+          "command": "jjReview.openRegularFile",
+          "when": "jjReview.isReviewDiff && isInDiffEditor && resourceScheme == file && (!config.git.enabled || git.missing || gitOpenRepositoryCount == 0)",
+          "group": "navigation"
         }
       ],
       "view/title": [
@@ -158,6 +212,26 @@
         {
           "command": "jjReview.showAll",
           "when": "false"
+        },
+        {
+          "command": "jjReview.goToDefinition",
+          "when": "jjReview.isInReview"
+        },
+        {
+          "command": "jjReview.goToTypeDefinition",
+          "when": "jjReview.isInReview"
+        },
+        {
+          "command": "jjReview.goToImplementation",
+          "when": "jjReview.isInReview"
+        },
+        {
+          "command": "jjReview.goToReferences",
+          "when": "jjReview.isInReview"
+        },
+        {
+          "command": "jjReview.openRegularFile",
+          "when": "jjReview.isReviewDiff && resourceScheme == file"
         }
       ]
     }
