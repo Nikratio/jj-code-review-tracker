@@ -2,6 +2,9 @@ import * as vscode from "vscode";
 import { StaleStateError } from "../review/errors";
 import type { ReviewSession } from "./session";
 
+/** Label of the button that marks a whole file. */
+export const MARK_FILE = "Mark file as reviewed";
+
 /**
  * Mark whole files as reviewed, or reset them to unreviewed.
  *
@@ -43,10 +46,17 @@ async function saveFiles(uris: readonly vscode.Uri[]): Promise<void> {
   const { textDocuments, notebookDocuments } = vscode.workspace;
   for (const document of [...textDocuments, ...notebookDocuments]) {
     if (document.isDirty && keys.has(document.uri.toString())) {
-      if (!(await document.save())) {
-        const path = vscode.workspace.asRelativePath(document.uri);
-        throw new Error(`"${path}" could not be saved.`);
-      }
+      await saveDocument(document);
     }
+  }
+}
+
+/** Save a document. If this isn't possible, throw an error. */
+export async function saveDocument(
+  document: vscode.TextDocument | vscode.NotebookDocument,
+): Promise<void> {
+  if (!(await document.save())) {
+    const path = vscode.workspace.asRelativePath(document.uri);
+    throw new Error(`"${path}" could not be saved.`);
   }
 }

@@ -55,6 +55,12 @@
         "category": "JJ Review"
       },
       {
+        "command": "jjReview.mark",
+        "title": "Mark as reviewed",
+        "category": "JJ Review",
+        "icon": "$(check)"
+      },
+      {
         "command": "jjReview.viewAsTree",
         "title": "View as Tree",
         "category": "JJ Review",
@@ -77,7 +83,21 @@
         "category": "JJ Review"
       }
     ],
+    "keybindings": [
+      {
+        "command": "jjReview.mark",
+        "key": "alt+f7",
+        "when": "jjReview.isReviewDiff && isInDiffEditor && editorTextFocus"
+      }
+    ],
     "menus": {
+      "editor/title": [
+        {
+          "command": "jjReview.mark",
+          "when": "jjReview.isReviewDiff && isInDiffEditor",
+          "group": "navigation@1"
+        }
+      ],
       "view/title": [
         {
           "command": "jjReview.viewAsTree",
@@ -118,6 +138,10 @@
         {
           "command": "jjReview.undo",
           "when": "jjReview.enabled"
+        },
+        {
+          "command": "jjReview.mark",
+          "when": "jjReview.isReviewDiff"
         },
         {
           "command": "jjReview.viewAsTree",

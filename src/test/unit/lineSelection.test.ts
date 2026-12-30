@@ -5,6 +5,7 @@ import {
   supportsLineMarks,
   type DiffOptions,
   type LineSelection,
+  type TextSide,
 } from "../../lineSelection";
 
 interface Case {
@@ -22,16 +23,16 @@ const diffOptions: DiffOptions = {
   maxComputationTimeMs: 0,
 };
 
-function cursor(line: number, side: LineSelection["side"] = "changeset") {
-  return { side, cursorLine: line };
+function cursor(line: number, side: TextSide = "changeset"): LineSelection {
+  return { side, parts: [{ cursorLine: line }] };
 }
 
 function lines(
   firstLine: number,
   lastLine: number,
-  side: LineSelection["side"] = "changeset",
-) {
-  return { side, firstLine, lastLine };
+  side: TextSide = "changeset",
+): LineSelection {
+  return { side, parts: [{ firstLine, lastLine }] };
 }
 
 const cases: readonly Case[] = [
@@ -111,6 +112,31 @@ const cases: readonly Case[] = [
     expected: "x\na\ny\nz\n",
   },
 
+  // Several selections
+  {
+    name: "several selections in one block mark its removals once",
+    shadow: "x\na\nb\ny\n",
+    changeset: "x\nA\nB\nC\nD\ny\n",
+    selection: {
+      side: "changeset",
+      parts: [
+        { firstLine: 4, lastLine: 4 },
+        { firstLine: 2, lastLine: 2 },
+      ],
+    },
+    expected: "x\nA\nC\ny\n",
+  },
+  {
+    name: "lines that are selected twice are marked once",
+    shadow: "x\na\nb\ny\n",
+    changeset: "x\nA\nB\ny\n",
+    selection: {
+      side: "changeset",
+      parts: [{ firstLine: 3, lastLine: 3 }, { cursorLine: 3 }],
+    },
+    expected: "x\nA\nB\ny\n",
+  },
+
   // Start and end of the file, final newline
   {
     name: "deletion at the start of the file",
@@ -148,8 +174,8 @@ const cases: readonly Case[] = [
     expected: "a\nB\nc",
   },
   {
-    name: "deletion of all lines",
-    shadow: "a\nb\n",
+    name: "deletion of all lines and the byte order mark",
+    shadow: "\uFEFFa\nb\n",
     changeset: "",
     selection: lines(1, 2, "shadow"),
     expected: "",
@@ -208,7 +234,7 @@ describe("line selection", () => {
         diff,
         testCase.selection,
       );
-      assert.equal(result?.toString(), testCase.expected);
+      assert.equal(result?.content.toString(), testCase.expected);
     });
   }
 
@@ -219,7 +245,8 @@ describe("line selection", () => {
       ...diffOptions,
       algorithm: "legacy",
     });
-    assert.deepEqual(markLines(shadow, changeset, diff, cursor(2)), changeset);
+    const result = markLines(shadow, changeset, diff, cursor(2));
+    assert.deepEqual(result?.content, changeset);
   });
 
   it("refuses a diff that doesn't belong to the content", () => {

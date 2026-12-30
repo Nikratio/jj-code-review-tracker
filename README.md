@@ -77,8 +77,9 @@ Again".
 
 ### Marking changes as reviewed
 
-- Alt+F7 marks the hunk under the cursor. For deleted lines, the cursor can be
-  on a line next to the deletion.
+- Alt+F7 in a review diff marks the hunk under the cursor. For deleted lines, the
+  cursor can be on a line next to the deletion. The button "Mark as reviewed" in
+  the title of the diff does the same.
 - If you select lines first, Alt+F7 marks only the changed lines in the
   selection. If a hunk replaces lines with the same number of new lines, each
   new line is marked together with the line that it replaces. In other hunks,
@@ -88,11 +89,16 @@ Again".
   Otherwise only the removed lines are marked, and the new lines stay
   unreviewed. To mark only some lines of a pure deletion, use the side-by-side
   view, because the inline view doesn't let you select removed lines.
-- After a mark, the cursor moves to the next unreviewed hunk in the file.
+- After a mark, the cursor moves down to the next unreviewed hunk, on the right
+  side of the diff. If there is none, the cursor stays where it is.
 - By default, VS Code hides changes of leading and trailing whitespace in diffs.
   Hidden whitespace changes stay unreviewed. If a file has no other changes
   left, JJ Review offers to show them or to mark the file as reviewed.
-- Binary files and files in UTF-16 can only be marked as a whole.
+- Binary files, symbolic links, and files in UTF-16 can only be marked as a
+  whole. The same applies if VS Code reaches its time limit for computing the
+  diff (the setting `diffEditor.maxComputationTime`).
+- If the title of a diff contains "(reviewed)", Alt+F7 shows a message and marks
+  nothing.
 
 Before each mark, JJ Review saves the file and takes a jj snapshot. It then
 refuses the mark and shows a message if:

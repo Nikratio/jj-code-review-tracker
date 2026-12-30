@@ -3,9 +3,11 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { TestRepo } from "../unit/testRepo";
 
-/** Settings that keep VS Code from sending requests and logging failures. */
+/** Settings that make the tests predictable and keep VS Code offline. */
 const SETTINGS = {
   "chat.disableAIFeatures": true,
+  // The layout of diffs must not depend on the size of the window.
+  "diffEditor.useInlineViewWhenSpaceIsLimited": false,
   "extensions.autoCheckUpdates": false,
   "telemetry.telemetryLevel": "off",
 };

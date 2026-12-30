@@ -21,7 +21,7 @@ export class ContentChanges {
    * If no earlier call of `classify` has determined it, return `undefined`.
    */
   known(state: ReviewableState, file: ChangedFile): ContentChange | undefined {
-    const options = diffOptions(this.session.fileUri(file.path));
+    const options = this.optionsFor(file);
     return this.results.get(resultKey(state, file, options));
   }
 
@@ -37,7 +37,7 @@ export class ContentChanges {
     if (!file.unreviewedAspects.includes("content")) {
       return undefined;
     }
-    const options = diffOptions(this.session.fileUri(file.path));
+    const options = this.optionsFor(file);
     const key = resultKey(state, file, options);
     let result = this.results.get(key);
     if (result === undefined) {
@@ -45,6 +45,12 @@ export class ContentChanges {
       this.results.set(key, result);
     }
     return result;
+  }
+
+  private optionsFor({ path }: ChangedFile): DiffOptions {
+    const uri = this.session.fileUri(path);
+    // The settings can depend on the language, which is known only for documents.
+    return diffOptions(findDocument(uri) ?? uri);
   }
 
   private async compare(
@@ -88,9 +94,23 @@ export class ContentChanges {
   }
 }
 
-/** Return the settings of the diff editor for a file. */
-export function diffOptions(uri: vscode.Uri): DiffOptions {
-  const settings = vscode.workspace.getConfiguration("diffEditor", uri);
+/** Return the open document with the given URI. */
+export function findDocument(uri: vscode.Uri): vscode.TextDocument | undefined {
+  return vscode.workspace.textDocuments.find(
+    (document) => document.uri.toString() === uri.toString(),
+  );
+}
+
+/**
+ * Return the settings of the diff editor for a file.
+ *
+ * @param file Should be the file on the right side. Settings for its language
+ * are included only if it is a document.
+ */
+export function diffOptions(
+  file: vscode.Uri | vscode.TextDocument,
+): DiffOptions {
+  const settings = vscode.workspace.getConfiguration("diffEditor", file);
   return {
     algorithm:
       settings.get("diffAlgorithm") === "legacy" ? "legacy" : "advanced",

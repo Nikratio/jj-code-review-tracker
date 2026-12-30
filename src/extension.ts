@@ -2,9 +2,10 @@ import * as vscode from "vscode";
 import { ReviewStore } from "./review/store";
 import { ContentChanges } from "./ui/contentChanges";
 import { reportErrors } from "./ui/errors";
+import { LineMarker } from "./ui/lineMarking";
 import { Panel } from "./ui/panel";
 import { Refresher } from "./ui/refresher";
-import { ReviewDiffs } from "./ui/reviewDiffs";
+import { activeReviewDiff, ReviewDiffs } from "./ui/reviewDiffs";
 import { ReviewFileSystem } from "./ui/reviewFileSystem";
 import { ReviewSession } from "./ui/session";
 import { findWorkspaceRoot } from "./workspace";
@@ -43,6 +44,7 @@ export async function activate(
   const firstRefresh = session.refresh({ snapshot: true });
   const contentChanges = new ContentChanges(session, log);
   const diffs = new ReviewDiffs(session, contentChanges, log);
+  const marker = new LineMarker(session, diffs, log);
   const panel = new Panel(
     session,
     contentChanges,
@@ -55,6 +57,9 @@ export async function activate(
   const commands: Record<string, (...args: never[]) => Promise<void>> = {
     [OPEN_COMMAND]: (path: string) => reportErrors(log, () => diffs.open(path)),
     "jjReview.refresh": () => refresher.request({ snapshot: true }),
+    // VS Code passes a URI only if the user clicks on the button in the title.
+    "jjReview.mark": (uri?: vscode.Uri) =>
+      reportErrors(log, () => marker.markSelection(uri)),
     "jjReview.undo": () => reportErrors(log, () => undo(session)),
     "jjReview.viewAsTree": () => panel.setOptions({ layout: "tree" }),
     "jjReview.viewAsList": () => panel.setOptions({ layout: "list" }),
@@ -68,6 +73,7 @@ export async function activate(
     panel,
     refresher,
     ReviewFileSystem.register(session),
+    trackActiveReviewDiff(),
     panel.view.onDidChangeVisibility(({ visible }) => {
       if (visible) {
         void refresher.request({ snapshot: true });
@@ -94,6 +100,22 @@ async function openStore(
     log.error(error as Error);
   }
   return store;
+}
+
+/** Set a context key while the active tab is a review diff. */
+function trackActiveReviewDiff(): vscode.Disposable {
+  const update = () =>
+    void vscode.commands.executeCommand(
+      "setContext",
+      "jjReview.isReviewDiff",
+      activeReviewDiff() !== undefined,
+    );
+  update();
+  const { tabGroups } = vscode.window;
+  return vscode.Disposable.from(
+    tabGroups.onDidChangeTabs(update),
+    tabGroups.onDidChangeTabGroups(update),
+  );
 }
 
 async function undo(session: ReviewSession): Promise<void> {

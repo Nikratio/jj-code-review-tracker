@@ -13,10 +13,10 @@ export interface LoadFailure {
 export type SessionState = ReviewState | LoadFailure;
 
 /** Changes the review state, based on a newly loaded state. */
-export type StateUpdate = (
+export type StateUpdate<Result> = (
   store: ReviewStore,
   state: ReviewableState,
-) => Promise<void>;
+) => Promise<Result>;
 
 /**
  * The current review state of a jj workspace.
@@ -95,12 +95,16 @@ export class ReviewSession implements vscode.Disposable {
   }
 
   /**
-   * Take a snapshot, load the state, and change it.
+   * Take a snapshot, load the state, change it, and return the result of the
+   * change.
    *
    * If the active changeset isn't the one with the given change ID, or can't be
    * reviewed any more, throw `StaleStateError`.
    */
-  update(changeId: string, change: StateUpdate): Promise<void> {
+  update<Result>(
+    changeId: string,
+    change: StateUpdate<Result>,
+  ): Promise<Result> {
     return this.enqueue(async () => {
       try {
         const store = await this.getStore();
@@ -109,7 +113,7 @@ export class ReviewSession implements vscode.Disposable {
         if (!state.reviewable || state.changeId !== changeId) {
           throw new StaleStateError();
         }
-        await change(store, state);
+        return await change(store, state);
       } finally {
         await this.reload({ snapshot: false });
       }
@@ -121,16 +125,15 @@ export class ReviewSession implements vscode.Disposable {
    *
    * If there is no mark to take back, return false.
    */
-  async undo(changeId: string): Promise<boolean> {
-    let hasMark = false;
-    await this.update(changeId, async (store) => {
-      hasMark = store.canUndo(changeId);
+  undo(changeId: string): Promise<boolean> {
+    return this.update(changeId, async (store) => {
+      const hasMark = store.canUndo(changeId);
       await store.undo(changeId);
+      return hasMark;
     });
-    return hasMark;
   }
 
-  private enqueue(operation: () => Promise<void>): Promise<void> {
+  private enqueue<Result>(operation: () => Promise<Result>): Promise<Result> {
     const result = this.queue.then(operation);
     this.queue = result.catch(() => {});
     return result;

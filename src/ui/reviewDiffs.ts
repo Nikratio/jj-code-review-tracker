@@ -5,15 +5,35 @@ import { StaleStateError } from "../review/errors";
 import type { ChangedFile, ReviewableState, ReviewFile } from "../review/state";
 import type { ContentChanges } from "./contentChanges";
 import { reportErrors } from "./errors";
-import { setReviewed } from "./marking";
-import { toReviewUri } from "./reviewUri";
+import { MARK_FILE, setReviewed } from "./marking";
+import { type FileVersion, parseReviewUri, toReviewUri } from "./reviewUri";
 import type { ReviewSession } from "./session";
 
 /** File mode of a symbolic link in Git. */
 const SYMLINK_MODE = "120000";
 
 const SHOW_WHITESPACE = "Show whitespace changes";
-const MARK_FILE = "Mark file as reviewed";
+
+/** A diff editor that shows changes of a changeset. */
+export interface ReviewDiff {
+  readonly left: vscode.Uri;
+  readonly right: vscode.Uri;
+  /** The file version on the left side. */
+  readonly leftVersion: FileVersion;
+}
+
+/** Return the review diff in the active tab. */
+export function activeReviewDiff(): ReviewDiff | undefined {
+  const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+  if (!(input instanceof vscode.TabInputTextDiff)) {
+    return undefined;
+  }
+  const leftVersion = parseReviewUri(input.original);
+  if (!leftVersion) {
+    return undefined;
+  }
+  return { left: input.original, right: input.modified, leftVersion };
+}
 
 /** Opens the files of the active changeset in diff editors. */
 export class ReviewDiffs {
@@ -59,7 +79,7 @@ export class ReviewDiffs {
       options,
     );
     if (!isReviewed) {
-      void reportErrors(this.log, () => this.explainHiddenChanges(state, file));
+      void reportErrors(this.log, () => this.explainHiddenChanges(state, path));
     }
   }
 
@@ -75,7 +95,8 @@ export class ReviewDiffs {
     return { state, file };
   }
 
-  private rightSide(state: ReviewableState, file: ChangedFile): vscode.Uri {
+  /** Return the URI on the right side of a file's diff. */
+  rightSide(state: ReviewableState, file: ChangedFile): vscode.Uri {
     const { path } = file;
     const entry = state.entries.get(path)?.changeset;
     // VS Code would show the target of a symbolic link instead of the link.
@@ -89,11 +110,18 @@ export class ReviewDiffs {
   /**
    * If the diff editor displays none of the unreviewed changes of a file, tell
    * the user about them.
+   *
+   * If the file is reviewed, has conflicts, or isn't in the changeset, do
+   * nothing.
    */
-  private async explainHiddenChanges(
+  async explainHiddenChanges(
     state: ReviewableState,
-    file: ChangedFile,
+    path: string,
   ): Promise<void> {
+    const file = state.files.find((candidate) => candidate.path === path);
+    if (file?.status !== "unreviewed") {
+      return;
+    }
     const contentChange = await this.contentChanges.classify(state, file);
     const label = hiddenChangesLabel(file.unreviewedAspects, contentChange);
     if (label === undefined) {

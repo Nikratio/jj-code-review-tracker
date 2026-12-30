@@ -3,26 +3,18 @@ import * as fs from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import * as vscode from "vscode";
 import type { TestRepo } from "../unit/testRepo";
-import { activeDiff, eventually, openRepo, PanelDriver } from "./window";
-
-type Files = Parameters<TestRepo["write"]>[0];
+import {
+  activeDiff,
+  eventually,
+  openRepo,
+  PanelDriver,
+  refresh,
+  startChangeset,
+} from "./window";
 
 describe("extension", () => {
   let repo: TestRepo;
   let panel: PanelDriver;
-
-  /** Create a changeset and wait until the panel shows it. */
-  async function startChangeset(base: Files, changes: Files): Promise<void> {
-    repo.jj("new", "root()", "-m", "base");
-    repo.write(base);
-    repo.jj("new", "-m", "changeset");
-    repo.write(changes);
-    await refresh();
-  }
-
-  function refresh(): Thenable<unknown> {
-    return vscode.commands.executeCommand("jjReview.refresh");
-  }
 
   before(async () => {
     repo = openRepo();

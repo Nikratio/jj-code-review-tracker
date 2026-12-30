@@ -42,19 +42,29 @@ export type TextSide = "shadow" | "changeset";
  * Line numbers are 1-based. As in VS Code, a text that ends in a line break has
  * an empty last line.
  */
-export interface CursorSelection {
-  readonly side: TextSide;
+export interface Cursor {
   readonly cursorLine: number;
 }
 
-/** A range of whole lines, with line numbers as in `CursorSelection`. */
-export interface RangeSelection {
-  readonly side: TextSide;
+/** A range of whole lines, with line numbers as in `Cursor`. */
+export interface SelectedRange {
   readonly firstLine: number;
   readonly lastLine: number;
 }
 
-export type LineSelection = CursorSelection | RangeSelection;
+/** The cursors and selected ranges in one of the texts. */
+export interface LineSelection {
+  readonly side: TextSide;
+  readonly parts: readonly (Cursor | SelectedRange)[];
+}
+
+/** The outcome of marking lines. */
+export interface MarkedLines {
+  /** The new content of the shadow. */
+  readonly content: Buffer;
+  /** Line number in the changeset directly after the last marked change. */
+  readonly nextLine: number;
+}
 
 /** Lines of the shadow to replace with lines of the changeset. */
 type LineEdit = ChangedBlock;
@@ -127,7 +137,7 @@ export function computeLineDiff(
 }
 
 /**
- * Return the content of the shadow after marking the selected changes.
+ * Compute the content of the shadow after marking the selected changes.
  *
  * A cursor selects the whole block that contains its line, or a deletion
  * directly above or below its line. A range selects only the changed lines
@@ -152,8 +162,8 @@ export function markLines(
   shadow: Uint8Array,
   changeset: Uint8Array,
   diff: LineDiff,
-  selection: LineSelection,
-): Buffer | undefined {
+  { side, parts }: LineSelection,
+): MarkedLines | undefined {
   const [shadowBom, shadowText] = splitBom(Buffer.from(shadow));
   const [changesetBom, changesetText] = splitBom(Buffer.from(changeset));
   const shadowLines = splitLines(shadowText);
@@ -165,16 +175,18 @@ export function markLines(
     throw new Error("The diff doesn't belong to the content");
   }
 
-  let edits: LineEdit[];
-  if ("cursorLine" in selection) {
-    edits = blocksAtCursor(diff.blocks, selection);
-  } else {
-    const lines = selection.side === "shadow" ? shadowLines : changesetLines;
-    edits = diff.blocks.flatMap(
-      (block) => editInRange(block, selection, lines) ?? [],
+  const linesOnSide = side === "shadow" ? shadowLines : changesetLines;
+  const selectedEdits = parts.flatMap((part) => {
+    if ("cursorLine" in part) {
+      return blocksAtCursor(diff.blocks, side, part);
+    }
+    return diff.blocks.flatMap(
+      (block) => editInRange(block, side, part, linesOnSide) ?? [],
     );
-  }
-  if (edits.length === 0) {
+  });
+  const edits = mergeEdits(selectedEdits);
+  const lastEdit = edits.at(-1);
+  if (!lastEdit) {
     return undefined;
   }
 
@@ -182,12 +194,34 @@ export function markLines(
     [changesetLines[0], shadowLines[0]].find(
       ({ lineBreak }) => lineBreak.length > 0,
     )?.lineBreak ?? Buffer.from([LF]);
-  const newShadow = Buffer.concat([
-    // A new file gets the byte order mark together with its first lines.
-    shadow.length === 0 ? changesetBom : shadowBom,
-    joinLines(applyEdits(shadowLines, changesetLines, edits), defaultLineBreak),
-  ]);
-  return newShadow.equals(shadow) ? undefined : newShadow;
+  const text = joinLines(
+    applyEdits(shadowLines, changesetLines, edits),
+    defaultLineBreak,
+  );
+  // The byte order mark is added with the first lines of a new file, and removed
+  // with the last lines of a deleted one.
+  const isNewFile = shadow.length === 0;
+  const isDeletedFile = changeset.length === 0 && text.length === 0;
+  const bom = isNewFile || isDeletedFile ? changesetBom : shadowBom;
+  const content = Buffer.concat([bom, text]);
+  if (content.equals(shadow)) {
+    return undefined;
+  }
+  return { content, nextLine: lastEdit.changeset.endExclusive };
+}
+
+/**
+ * Return the first changed block at or below a line of the changeset.
+ *
+ * A deletion directly above the line counts too.
+ */
+export function findNextBlock(
+  { blocks }: LineDiff,
+  line: number,
+): ChangedBlock | undefined {
+  return blocks.find(
+    ({ changeset }) => changeset.start >= line || changeset.endExclusive > line,
+  );
 }
 
 /**
@@ -197,7 +231,8 @@ export function markLines(
  */
 function blocksAtCursor(
   blocks: readonly ChangedBlock[],
-  { side, cursorLine }: CursorSelection,
+  side: TextSide,
+  { cursorLine }: Cursor,
 ): ChangedBlock[] {
   function deletionAbove(line: number): ChangedBlock | undefined {
     return blocks.find(
@@ -223,7 +258,8 @@ function blocksAtCursor(
  */
 function editInRange(
   block: ChangedBlock,
-  { side, firstLine, lastLine }: RangeSelection,
+  side: TextSide,
+  { firstLine, lastLine }: SelectedRange,
   lines: readonly Line[],
 ): LineEdit | undefined {
   const { shadow, changeset } = block;
@@ -264,6 +300,39 @@ function editInRange(
   }
   const noLines = { start: changeset.start, endExclusive: changeset.start };
   return { shadow: { start, endExclusive }, changeset: noLines };
+}
+
+/**
+ * Sort edits by position, and remove lines that are also in an earlier edit.
+ *
+ * All edits must come from a selection on the same side.
+ */
+function mergeEdits(edits: readonly LineEdit[]): LineEdit[] {
+  const sortedEdits = [...edits].sort(
+    (a, b) =>
+      a.changeset.start - b.changeset.start || a.shadow.start - b.shadow.start,
+  );
+  const mergedEdits: LineEdit[] = [];
+  let nextShadowLine = 1;
+  let nextChangesetLine = 1;
+  for (const edit of sortedEdits) {
+    const shadow = removeLinesAbove(edit.shadow, nextShadowLine);
+    const changeset = removeLinesAbove(edit.changeset, nextChangesetLine);
+    mergedEdits.push({ shadow, changeset });
+    nextShadowLine = shadow.endExclusive;
+    nextChangesetLine = changeset.endExclusive;
+  }
+  return mergedEdits;
+}
+
+/**
+ * Return the part of a range that starts at the given line.
+ *
+ * If the whole range is above the line, return an empty range at the line.
+ */
+function removeLinesAbove(range: LineRange, line: number): LineRange {
+  const start = Math.max(range.start, line);
+  return { start, endExclusive: Math.max(range.endExclusive, start) };
 }
 
 /**

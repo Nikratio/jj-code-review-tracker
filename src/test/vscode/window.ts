@@ -5,12 +5,32 @@ import type { ExtensionApi } from "../../extension";
 import type { Panel, PanelItem } from "../../ui/panel";
 import { TestRepo } from "../unit/testRepo";
 
+/** File contents by path. A file with the content `undefined` is deleted. */
+type Files = Parameters<TestRepo["write"]>[0];
+
 const TIMEOUT_MS = 10_000;
 
 /** The repository in the workspace folder of this window. */
 export function openRepo(): TestRepo {
   const [folder] = vscode.workspace.workspaceFolders ?? [];
   return TestRepo.at(folder.uri.fsPath);
+}
+
+/** Create a changeset and wait until the panel shows it. */
+export async function startChangeset(
+  base: Files,
+  changes: Files,
+): Promise<void> {
+  const repo = openRepo();
+  repo.jj("new", "root()", "-m", "base");
+  repo.write(base);
+  repo.jj("new", "-m", "changeset");
+  repo.write(changes);
+  await refresh();
+}
+
+export function refresh(): Thenable<unknown> {
+  return vscode.commands.executeCommand("jjReview.refresh");
 }
 
 /** Repeat an assertion until it succeeds. */
