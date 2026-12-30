@@ -1,0 +1,161 @@
+# JJ Review
+
+JJ Review is a VS Code extension that tracks which parts of a
+[Jujutsu](https://jj-vcs.dev) (jj) changeset you have already reviewed. It is
+made for a single developer who reviews changesets, often written by coding
+agents, in their own jj repository. If an agent changes the code after you
+reviewed it, you see only the new changes.
+
+## Core Features
+
+### Review state
+
+- Each changeset has its own review state. When you switch to another changeset
+  and back, the state is still there.
+- The state survives edits, rebases, and restarts of VS Code. An edit to
+  reviewed code makes only that edit unreviewed.
+- Nothing counts as reviewed unless you marked it. If JJ Review can't be sure,
+  it shows a change as unreviewed.
+- If a reviewed change is reverted, the reversal shows up as unreviewed, even if
+  the file no longer differs from the parent. This way you notice when an agent
+  undoes work that you have reviewed. If the same change comes back in the same
+  changeset, it counts as reviewed.
+- If a rebase changes lines that you have reviewed, the affected hunks become
+  unreviewed, and the other hunks in the file stay reviewed. If you undo the
+  rebase with `jj undo`, all earlier marks are back.
+- After `jj split`, the first part keeps the review state. The second part gets
+  a new change ID and starts unreviewed.
+- Marks don't appear in `jj log` or `jj op log`, and `jj undo` doesn't affect
+  them. They are stored in your local repository only.
+
+You can review only the active changeset (`@`). The panel shows a message
+instead of files if the active changeset:
+
+- is a merge,
+- is divergent (several visible commits have the same change ID),
+- or has a parent with conflicts.
+
+If the active changeset itself has conflicts, you can review all files except
+the conflicted ones.
+
+### Panel
+
+JJ Review has its own icon in the activity bar. A badge on the icon shows the
+number of unreviewed files. The panel contains the files that the changeset
+changes, as a tree or as a list, and can hide the reviewed ones.
+
+- The checkbox of a file marks the whole file as reviewed, or resets it to
+  unreviewed. In the tree, the checkbox of a folder applies to all files below
+  it, except for conflicted ones.
+- A renamed file is one entry with its old and new path.
+- A conflicted file has a conflict icon and no checkbox. A click opens the
+  regular file with its conflict markers.
+- Some changes are invisible in the diff editor. If a file has only such
+  changes, its entry has a label: "whitespace changes only", "mode change only",
+  or "line ending or encoding change only".
+
+### Review diffs
+
+A click on a file opens a diff between the reviewed content and the working
+copy, so it contains only unreviewed changes. If the file is fully reviewed, the
+diff is against the parent, and its title contains "(reviewed)".
+
+The right side is the regular file. You can edit it, and all language features
+work. The view options of VS Code's diff editor (side by side or inline) and its
+settings apply as in any other diff.
+
+### Marking changes as reviewed
+
+- Alt+F7 marks the hunk under the cursor. For deleted lines, the cursor can be
+  on a line next to the deletion.
+- If you select lines first, Alt+F7 marks only the changed lines in the
+  selection. If a hunk replaces lines with the same number of new lines, each
+  new line is marked together with the line that it replaces. In other hunks,
+  all removed lines are marked together with the selected new lines.
+- On the left side, you can select removed lines. If the hunk has the same number
+  of removed and new lines, each one is marked together with its replacement.
+  Otherwise only the removed lines are marked, and the new lines stay
+  unreviewed. To mark only some lines of a pure deletion, use the side-by-side
+  view, because the inline view doesn't let you select removed lines.
+- After a mark, the cursor moves to the next unreviewed hunk in the file.
+- By default, VS Code hides changes of leading and trailing whitespace in diffs.
+  Hidden whitespace changes stay unreviewed. If a file has no other changes
+  left, JJ Review offers to show them or to mark the file as reviewed.
+- Binary files and files in UTF-16 can only be marked as a whole.
+
+Before each mark, JJ Review saves the file and takes a jj snapshot. It then
+refuses the mark and shows a message if:
+
+- another changeset became active, or the review state was changed in another
+  window,
+- the file has conflicts,
+- saving changed the text, for example because of a formatter (press Alt+F7
+  again after you have looked at the result),
+- or the snapshot differs from the text in the editor.
+
+The last two checks apply only to hunks and selections. If you mark a whole
+file, you mark the content that it has at that moment, including edits that you
+haven't seen.
+
+"Undo last review mark" takes back the last mark in the active changeset. You
+can use it repeatedly, until you close the window.
+
+### Navigation
+
+In a review diff, Go to Definition (F12), Go to Type Definition, Go to
+Implementation, and Go to References stay in the review. If the target is a
+changed file, its review diff opens. Otherwise the regular file opens, and a
+jump from there can lead back into a review diff. If there are several targets,
+you select one from a list that shows their code.
+
+Back and Forward work as in the rest of VS Code: they return to the exact
+position, but skip diffs that you have closed. Ctrl+click is unchanged and opens
+the regular file. Each review diff has a button that opens the regular file.
+
+### Refresh
+
+The panel refreshes when a jj command changes the repository, when you save a
+file, when the VS Code window gets the focus, when the panel becomes visible,
+and when you press the refresh button.
+
+JJ Review doesn't watch for edits by other programs, so edits by a coding agent
+show up at the next refresh. If you also run the
+[Jujutsu Kaizen](https://github.com/keanemind/jjk) extension, they show up
+within a few seconds, because that extension regularly takes a jj snapshot. A
+mark is always based on a new snapshot.
+
+### Cleanup
+
+When JJ Review starts, it deletes review state that you no longer need. If a
+changeset is no longer visible or has become immutable, its state is deleted 30
+days after the last mark. By default, jj makes a changeset immutable when it is
+merged into the main branch (`trunk()`), tagged, or exists only on a remote. In
+all other cases, the state is deleted 180 days after the last mark. `jj util gc`
+then frees the disk space.
+
+### Requirements
+
+- jj 0.40 or newer, with a Git-backed repository
+- Git 2.43 or newer
+- VS Code 1.100 or newer
+
+JJ Review runs jj and Git, so it is disabled in untrusted workspaces.
+
+## Building and testing
+
+You need Node.js 22.12 or newer.
+
+```sh
+npm install
+npm test             # all tests
+npm run check-types
+npm run lint
+npm run format:check
+npm run package      # creates a .vsix file
+```
+
+The tests run jj and Git in temporary repositories and ignore your own
+configuration of both. `npm run test:unit` runs only the tests that don't need
+VS Code.
+
+To install the extension, run `code --install-extension` with the `.vsix` file.
