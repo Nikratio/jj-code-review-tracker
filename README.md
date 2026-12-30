@@ -204,3 +204,12 @@ path of its executable. On a machine without a display, run the command with
 `xvfb-run -a`.
 
 To install the extension, run `code --install-extension` with the `.vsix` file.
+
+## License
+
+JJ Review is free software. You can redistribute it and modify it under the
+terms of the [GNU General Public License](LICENSE), version 3 or (at your
+option) any later version.
+
+The files in `src/vendor/vscode` are copied from Visual Studio Code and are
+under the [MIT license](src/vendor/vscode/LICENSE.txt).
