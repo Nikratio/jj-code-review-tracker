@@ -107,6 +107,34 @@ describe("panel content", () => {
     );
   });
 
+  it("shows a subfolder in the row of its parent if it has no siblings", () => {
+    const rows = buildRows(
+      [
+        changedFile("with-file/lib/shown.ts", "unreviewed"),
+        changedFile("with-file/lib_hidden.ts", "reviewed"),
+        changedFile("with-folder/hidden/a.ts", "reviewed"),
+        changedFile("with-folder/one/two/three/a.ts", "unreviewed"),
+        changedFile("with-folder/one/two/three/b.ts", "unreviewed"),
+      ],
+      new Map(),
+      { layout: "tree", onlyUnreviewed: true },
+    );
+    assert.deepEqual(render(rows), [
+      "[ ] with-file/",
+      "  [ ] lib/",
+      "    [ ] shown.ts",
+      "[ ] with-folder/",
+      "  [ ] one/two/three/",
+      "    [ ] a.ts",
+      "    [ ] b.ts",
+    ]);
+    const parent = rows[1];
+    assert.ok(parent.kind === "folder");
+    const merged = parent.children[0];
+    assert.ok(merged.kind === "folder");
+    assert.equal(merged.path, "with-folder/one/two/three");
+  });
+
   it("counts conflicted files as unreviewed", () => {
     assert.equal(countUnreviewed(files), 4);
   });

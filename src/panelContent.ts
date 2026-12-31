@@ -24,8 +24,10 @@ export interface FileRow extends CommonRow {
   readonly description: string;
 }
 
+/** A folder, or a chain of folders that each contain only the next one. */
 export interface FolderRow extends CommonRow {
   readonly kind: "folder";
+  /** Path of the innermost folder. */
   readonly path: string;
   readonly children: readonly Row[];
 }
@@ -86,8 +88,9 @@ function folderContent(
   }
 
   const folderRows: Row[] = [];
-  for (const [name, filesBelow] of subfolders) {
-    const path = prefix + name;
+  for (const [subfolderName, filesBelow] of subfolders) {
+    const path = innermostFolder(prefix + subfolderName, filesBelow);
+    const name = path.slice(prefix.length);
     const children = folderContent(`${path}/`, filesBelow, labels, options);
     if (children.length > 0) {
       const checkbox = checkboxFor(filesBelow);
@@ -95,6 +98,29 @@ function folderContent(
     }
   }
   return [...folderRows, ...fileRows];
+}
+
+/**
+ * Return the path of the last folder in a chain of folders that each contain
+ * only the next one.
+ *
+ * If the first folder contains anything else, return its path.
+ *
+ * @param path Path of the first folder.
+ * @param files All files below the first folder. There must be at least one.
+ *   Include hidden files, so that hiding files does not change which folders
+ *   share a row.
+ */
+function innermostFolder(path: string, files: readonly ReviewFile[]): string {
+  const separator = files[0].path.indexOf("/", path.length + 1);
+  if (separator < 0) {
+    return path;
+  }
+  const subfolder = files[0].path.slice(0, separator);
+  const containsOnlySubfolder = files.every((file) =>
+    file.path.startsWith(`${subfolder}/`),
+  );
+  return containsOnlySubfolder ? innermostFolder(subfolder, files) : path;
 }
 
 /** @param descriptions The parts of the description. Empty ones are ignored. */
