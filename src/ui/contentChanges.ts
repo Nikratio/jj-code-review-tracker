@@ -59,8 +59,7 @@ export class ContentChanges {
     options: DiffOptions,
   ): Promise<ContentChange> {
     const { path, shadowPath } = file;
-    const { changeId } = state;
-    const shadowUri = toReviewUri({ changeId, side: "shadow", path });
+    const shadowUri = toReviewUri({ side: "shadow", path });
     const changesetUri = this.session.fileUri(path);
     try {
       const [shadow, changeset] = await Promise.all([

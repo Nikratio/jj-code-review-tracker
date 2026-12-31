@@ -30,9 +30,7 @@ export class ReviewSession implements vscode.Disposable {
 
   private store: ReviewStore | undefined;
   private currentState: SessionState | undefined;
-
-  /** The last known state of each changeset, by change ID. */
-  private readonly lastStates = new Map<string, ReviewableState>();
+  private lastReviewable: ReviewableState | undefined;
 
   /** Settles when all operations that were started so far have finished. */
   private queue: Promise<unknown> = Promise.resolve();
@@ -58,16 +56,26 @@ export class ReviewSession implements vscode.Disposable {
   }
 
   /**
-   * Return the last known state of a changeset, which may be inactive.
+   * The last state that was reviewable. Absent if there was none yet.
    *
-   * If the changeset wasn't active since the window was opened, return
-   * `undefined`.
+   * This differs from `state` while the active changeset can't be reviewed or
+   * its state can't be loaded.
    */
-  async lastState(changeId: string): Promise<ReviewableState | undefined> {
-    if (!this.lastStates.has(changeId)) {
+  get lastReviewableState(): ReviewableState | undefined {
+    return this.lastReviewable;
+  }
+
+  /**
+   * Return the last state that was reviewable.
+   *
+   * If there was none yet, wait for the running operations. If there is still
+   * none after that, return `undefined`.
+   */
+  async waitForReviewableState(): Promise<ReviewableState | undefined> {
+    if (!this.lastReviewable) {
       await this.queue;
     }
-    return this.lastStates.get(changeId);
+    return this.lastReviewable;
   }
 
   /** Return the store. If it isn't open yet, throw an error. */
@@ -161,7 +169,7 @@ export class ReviewSession implements vscode.Disposable {
     }
     this.currentState = state;
     if (state.reviewable) {
-      this.lastStates.set(state.changeId, state);
+      this.lastReviewable = state;
       this.log.debug(`Loaded ${state.files.length} files of ${state.changeId}`);
     }
     this.stateChanged.fire(state);

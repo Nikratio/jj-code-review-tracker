@@ -141,7 +141,7 @@ describe("marking lines", () => {
     await startChangeset({ "a.ts": "base\n" }, { "a.ts": "shown\n" });
     const firstChangeId = repo.changeId();
     await panel.click("a.ts");
-    const { right } = await activeDiff();
+    const { left, right } = await activeDiff();
     const editor = await focusSide("right");
 
     // Nothing runs between this edit and the mark, so the editor still shows the
@@ -150,15 +150,27 @@ describe("marking lines", () => {
     await mark();
     assert.deepEqual(panel.lines(), ["[ ] a.ts"]);
 
-    // The other changeset has the same content, so only its change ID differs.
+    // The other changeset has the same content, so only its change ID differs. The
+    // two `repo` calls block the extension, so it can't notice the switch before
+    // the mark.
     await assertText(right, "edited\n");
-    await startChangeset({ "a.ts": "base\n" }, { "a.ts": "edited\n" });
     moveCursor(editor, "edited");
+    repo.jj("new", `${firstChangeId}-`, "-m", "second");
+    repo.write({ "a.ts": "edited\n" });
     await mark();
     assert.deepEqual(panel.lines(), ["[ ] a.ts"]);
+
+    // The diff now belongs to the second changeset, so a mark must not affect the
+    // first one.
+    await refresh();
+    await assertText(right, "edited\n");
+    moveCursor(editor, "edited");
+    await mark();
+    assert.deepEqual(panel.lines(), ["[x] a.ts"]);
     repo.jj("edit", firstChangeId);
     await refresh();
     assert.deepEqual(panel.lines(), ["[ ] a.ts"]);
+    await assertText(left, "base\n");
 
     // A click on the button of a diff in another editor group
     const otherFile = vscode.Uri.file(repo.path("b.ts"));

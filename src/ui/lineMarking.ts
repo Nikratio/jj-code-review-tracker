@@ -28,6 +28,7 @@ const RELOAD_TIMEOUT_MS = 2000;
 
 /** The content and the selection of a review diff at one point in time. */
 interface DiffSnapshot {
+  /** Change ID of the last reviewable state at that time. */
   readonly changeId: string;
   readonly path: string;
   readonly left: vscode.TextDocument;
@@ -82,7 +83,8 @@ export class LineMarker {
     }
     this.isRunning = true;
     try {
-      await this.markDiff(captureDiff(titleUri));
+      const changeId = this.session.lastReviewableState?.changeId;
+      await this.markDiff(captureDiff(changeId, titleUri));
     } catch (error) {
       if (!(error instanceof MarkRefusedError)) {
         throw error;
@@ -115,6 +117,12 @@ export class LineMarker {
       leftReload.dispose();
     }
 
+    const { state } = this.session;
+    if (!state?.reviewable || state.changeId !== changeId) {
+      // The marked changeset can't be reviewed any more, or another one is active.
+      // The next hunk in the marked changeset is then not the next one to review.
+      return;
+    }
     const newLeftText = await decode(marked.content, left);
     const remainder = computeLineDiff(
       newLeftText,
@@ -125,38 +133,30 @@ export class LineMarker {
     if (nextBlock) {
       await moveCursor(diff, nextBlock.changeset.start);
     }
-    const { state } = this.session;
-    if (state?.reviewable && state.changeId === changeId) {
-      void reportErrors(this.log, () =>
-        this.diffs.explainHiddenChanges(state, path),
-      );
-    }
+    void reportErrors(this.log, () =>
+      this.diffs.explainHiddenChanges(state, path),
+    );
   }
 
   /**
    * Mark the selected changes in a new snapshot, and return the marked lines.
    *
-   * If the diff belongs to an inactive changeset, or the changes can't be
-   * marked, throw `MarkRefusedError`. If the diff is outdated for another
-   * reason, throw `StaleStateError`.
+   * If the active changeset can't be reviewed, or the changes can't be marked,
+   * throw `MarkRefusedError`. If the diff is outdated, throw `StaleStateError`.
    */
   private async updateReview(diff: DiffSnapshot): Promise<MarkedLines> {
-    const { changeId } = diff;
     try {
-      return await this.session.update(changeId, (store, state) =>
+      return await this.session.update(diff.changeId, (store, state) =>
         this.updateShadow(store, state, diff),
       );
     } catch (error) {
       const { state } = this.session;
       if (
         error instanceof StaleStateError &&
-        state &&
-        "changeId" in state &&
-        state.changeId !== changeId
+        state?.reviewable === false &&
+        state.reason !== "error"
       ) {
-        throw new MarkRefusedError(
-          "The changeset of this diff isn't active any more.",
-        );
+        throw new MarkRefusedError("The active changeset can't be reviewed.");
       }
       throw error;
     }
@@ -173,6 +173,7 @@ export class LineMarker {
     state: ReviewableState,
     diff: DiffSnapshot,
   ): Promise<MarkedLines> {
+    const { changeId, path, left, right, leftText, rightText } = diff;
     const file = this.findMarkableFile(state, diff);
     const [shadow, changeset] = await readShownContents(
       store,
@@ -180,19 +181,30 @@ export class LineMarker {
       file,
       diff,
     );
-    const lineDiff = computeLineDiff(
-      diff.leftText,
-      diff.rightText,
-      diffOptions(diff.right),
-    );
+
+    // The diff shows the current content of the file. If its lines can't be
+    // marked, the message can therefore offer to mark the whole file.
+    if (!isRegularFile(state, file)) {
+      throw new MarkRefusedError(
+        "This file isn't a regular file, so it can only be marked as a whole.",
+        { changeId, path },
+      );
+    }
+    if (isUtf16(left) || isUtf16(right)) {
+      throw new MarkRefusedError(
+        "Files in UTF-16 can only be marked as a whole.",
+        { changeId, path },
+      );
+    }
+    const lineDiff = computeLineDiff(leftText, rightText, diffOptions(right));
     if (lineDiff.hitTimeout) {
-      const { changeId, path } = diff;
       throw new MarkRefusedError(
         "The changes in this file are too large to mark by line. You can " +
           'increase the time limit with the setting "diffEditor.maxComputationTime".',
         { changeId, path },
       );
     }
+
     const marked = markLines(shadow, changeset, lineDiff, diff.selection);
     if (!marked) {
       throw new MarkRefusedError(
@@ -206,12 +218,12 @@ export class LineMarker {
   /**
    * Return the file that a diff shows.
    *
-   * If its lines can't be marked, or the diff shows another version of the right
-   * side, throw `MarkRefusedError`.
+   * If the file has no unreviewed changes or has conflicts, or the diff shows
+   * another version of the right side, throw `MarkRefusedError`.
    */
   private findMarkableFile(
     state: ReviewableState,
-    { changeId, path, right }: DiffSnapshot,
+    { path, right }: DiffSnapshot,
   ): ChangedFile {
     const file = state.files.find((candidate) => candidate.path === path);
     if (!file || file.status === "reviewed") {
@@ -220,12 +232,6 @@ export class LineMarker {
     if (file.status === "conflicted") {
       throw new MarkRefusedError(
         "This file has conflicts. Resolve them before you mark changes.",
-      );
-    }
-    if (!isRegularFile(state, file)) {
-      throw new MarkRefusedError(
-        "This file isn't a regular file, so it can only be marked as a whole.",
-        { changeId, path },
       );
     }
     // A missing file is shown as an empty one. If the file was deleted or created
@@ -255,10 +261,15 @@ export class LineMarker {
  * If there is no such diff, or it doesn't show the unreviewed changes, throw
  * `MarkRefusedError`.
  *
+ * @param changeId Should be the change ID of the last reviewable state. If there
+ * was no such state yet, it should be absent.
  * @param titleUri The file on the right side of the diff with the clicked title
  * button. Should be absent if the user didn't click on the button.
  */
-function captureDiff(titleUri: vscode.Uri | undefined): DiffSnapshot {
+function captureDiff(
+  changeId: string | undefined,
+  titleUri: vscode.Uri | undefined,
+): DiffSnapshot {
   if (titleUri) {
     checkTitleClick(titleUri);
   }
@@ -266,11 +277,15 @@ function captureDiff(titleUri: vscode.Uri | undefined): DiffSnapshot {
   if (!diff) {
     throw new MarkRefusedError("Open a review diff to mark changes.");
   }
-  const { changeId, path, side: leftSide } = diff.leftVersion;
+  const { path, side: leftSide } = diff.leftVersion;
   if (leftSide !== "shadow") {
     throw new MarkRefusedError(
       "This diff shows all changes. Open the file from the panel to mark changes.",
     );
+  }
+  if (changeId === undefined) {
+    // This can happen if VS Code has restored the diff after a restart.
+    throw new MarkRefusedError("The review state isn't available.");
   }
 
   const left = findDocument(diff.left);
@@ -366,30 +381,31 @@ function isRegularFile(state: ReviewableState, file: ChangedFile): boolean {
  * Read both sides of a file, and check that the diff shows this content.
  *
  * If the left side of the diff is outdated, throw `StaleStateError`. If the
- * right side differs, or lines of the file can't be marked, throw
- * `MarkRefusedError`.
+ * right side differs, or the file is binary, throw `MarkRefusedError`.
  */
 async function readShownContents(
   store: ReviewStore,
   state: ReviewableState,
   file: ChangedFile,
-  { changeId, path, left, right, leftText, rightText }: DiffSnapshot,
+  { path, left, right, leftText, rightText }: DiffSnapshot,
 ): Promise<[shadow: Uint8Array, changeset: Uint8Array]> {
   const [shadow, changeset] = await Promise.all([
     readContent(store, state, "shadow", file.shadowPath),
     readContent(store, state, "changeset", path),
   ]);
-  if (
-    [shadow, changeset].some((content) => !supportsLineMarks(content)) ||
-    [left, right].some(({ encoding }) => encoding.startsWith("utf16"))
-  ) {
+  if (isBinary(shadow, left) || isBinary(changeset, right)) {
+    // VS Code can't decode binary content. It is therefore unknown whether the diff
+    // shows it, so the message must not offer to mark the whole file.
     throw new MarkRefusedError(
-      "Binary files and files in UTF-16 can only be marked as a whole.",
-      { changeId, path },
+      "Binary files can only be marked as a whole. Use the checkbox in the panel.",
     );
   }
 
-  // Any other content could contain changes that the user hasn't seen.
+  // If the diff shows other contents, the current ones could have changes that the
+  // user hasn't seen. After a switch to another changeset, one or both sides of the
+  // diff can still show the previous changeset. There is no need to detect this: if
+  // both texts are equal to the current contents, the user has seen exactly the
+  // changes to mark.
   if (!(await showsContent(left, leftText, shadow))) {
     throw new StaleStateError();
   }
@@ -431,6 +447,20 @@ async function showsContent(
   // VS Code uses the same line ending for all lines of a document.
   const normalize = (value: string) => value.replace(/\r\n|\r/g, "\n");
   return normalize(text) === normalize(await decode(content, document));
+}
+
+/**
+ * Return true if the content of a file isn't text.
+ *
+ * @param document Should be the document that shows the file.
+ */
+function isBinary(content: Uint8Array, document: vscode.TextDocument): boolean {
+  // Text in UTF-16 doesn't support line marks either.
+  return !isUtf16(document) && !supportsLineMarks(content);
+}
+
+function isUtf16({ encoding }: vscode.TextDocument): boolean {
+  return encoding.startsWith("utf16");
 }
 
 /** Decode content with the encoding of a document. */

@@ -17,10 +17,11 @@ interface RequestedFile {
 }
 
 /**
- * Read-only file system with the file versions from the review store.
+ * Read-only file system with the file versions of the active changeset.
  *
- * If a file doesn't exist in a version, that version is empty. If a version
- * isn't known, reading it is an error.
+ * While the active changeset can't be reviewed, the files keep the content of the
+ * last reviewable state. If there was no such state yet, reading a file is an
+ * error. If a file doesn't exist in a version, that version is empty.
  */
 export class ReviewFileSystem implements vscode.FileSystemProvider {
   private readonly filesChanged = new vscode.EventEmitter<
@@ -51,7 +52,10 @@ export class ReviewFileSystem implements vscode.FileSystemProvider {
 
   async stat(uri: vscode.Uri): Promise<vscode.FileStat> {
     const file = this.requestedFile(uri);
-    const state = await this.lastState(file.version);
+    // If there is a state, use it without waiting. During a wait, a newer state
+    // could change the file. The result would then have the time of the new
+    // content, but the size of the old content.
+    const state = this.session.lastReviewableState ?? (await this.lastState());
     if (file.source === undefined) {
       updateSource(file, state);
     }
@@ -69,7 +73,7 @@ export class ReviewFileSystem implements vscode.FileSystemProvider {
 
   async readFile(uri: vscode.Uri): Promise<Uint8Array> {
     const { version } = this.requestedFile(uri);
-    return this.readVersion(await this.lastState(version), version);
+    return this.readVersion(await this.lastState(), version);
   }
 
   watch(): vscode.Disposable {
@@ -101,9 +105,8 @@ export class ReviewFileSystem implements vscode.FileSystemProvider {
   private updateRequestedFiles(state: ReviewableState): void {
     // This must be synchronous, so that nothing can request a file of the new
     // state first. Otherwise VS Code could keep content from an older state.
-    const changedFiles = [...this.requestedFiles.values()].filter(
-      (file) =>
-        file.version.changeId === state.changeId && updateSource(file, state),
+    const changedFiles = [...this.requestedFiles.values()].filter((file) =>
+      updateSource(file, state),
     );
     if (changedFiles.length > 0) {
       const type = vscode.FileChangeType.Changed;
@@ -125,13 +128,13 @@ export class ReviewFileSystem implements vscode.FileSystemProvider {
     return file;
   }
 
-  private async lastState({ changeId }: FileVersion): Promise<ReviewableState> {
-    const state = await this.session.lastState(changeId);
+  private async lastState(): Promise<ReviewableState> {
+    const state = await this.session.waitForReviewableState();
     if (!state) {
       // Any content, even none, could hide changes that the user hasn't reviewed.
       throw vscode.FileSystemError.Unavailable(
-        "This changeset wasn't active since the window was opened, so its " +
-          "review state isn't known. Switch to the changeset to see this diff.",
+        "No changeset that can be reviewed was active since the window was " +
+          "opened. Switch to such a changeset to see this diff.",
       );
     }
     return state;

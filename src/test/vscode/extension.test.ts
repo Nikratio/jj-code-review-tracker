@@ -6,6 +6,7 @@ import type { TestRepo } from "../unit/testRepo";
 import {
   activeDiff,
   eventually,
+  focusSide,
   openRepo,
   PanelDriver,
   refresh,
@@ -250,26 +251,44 @@ describe("extension", () => {
     assert.equal(input.uri.fsPath, repo.path("added.ts"));
   });
 
-  it("keeps the left side of a diff after a change of changeset", async () => {
+  it("shows the active changeset in open diffs", async () => {
     await startChangeset({ a: "base\n" }, { a: "first\n" });
+    const first = repo.changeId();
     await panel.setReviewed("a", true);
     repo.write({ a: "edited\n" });
     await refresh();
     await panel.click("a");
-    const { left } = await activeDiff();
+    const { left, right } = await activeDiff();
+    assert.equal(left.getText(), "first\n");
+    await focusSide("right");
 
     await startChangeset({ a: "other base\n" }, { a: "second\n" });
-    await panel.setReviewed("a", true);
-    const content = await vscode.workspace.fs.readFile(left.uri);
-    assert.equal(Buffer.from(content).toString(), "first\n");
+    const second = repo.changeId();
+    await eventually(() => {
+      assert.equal(left.getText(), "other base\n");
+      assert.equal(right.getText(), "second\n");
+    });
 
-    // After a restart, the content for inactive changesets isn't known.
-    const changeId = /[k-z]{32}/.exec(left.uri.toString())?.[0];
-    assert.ok(changeId);
-    const unknown = left.uri.toString().replace(changeId, "k".repeat(32));
-    await assert.rejects(async () => {
-      await vscode.workspace.fs.readFile(vscode.Uri.parse(unknown));
-    }, /wasn't active/);
+    // The merge has the same files as the second changeset, so a mark can only be
+    // refused because a merge is active.
+    repo.jj("new", second, `${second}-`, "-m", "merge");
+    await refresh();
+    assert.match(panel.message ?? "", /merge/);
+    const content = await vscode.workspace.fs.readFile(left.uri);
+    assert.equal(Buffer.from(content).toString(), "other base\n");
+    await vscode.commands.executeCommand("jjReview.mark");
+    repo.jj("edit", second);
+    await refresh();
+    assert.deepEqual(panel.lines(), ["[ ] a"]);
+
+    repo.jj("edit", first);
+    await refresh();
+    await eventually(() => assert.equal(left.getText(), "first\n"));
+
+    // The new changeset has no changes, so the left side shows its parent.
+    repo.jj("new");
+    await refresh();
+    await eventually(() => assert.equal(left.getText(), "edited\n"));
   });
 
   it("labels files whose changes the diff editor hides", async () => {

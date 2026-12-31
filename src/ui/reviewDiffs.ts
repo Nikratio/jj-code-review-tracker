@@ -14,7 +14,7 @@ const SYMLINK_MODE = "120000";
 
 const SHOW_WHITESPACE = "Show whitespace changes";
 
-/** A diff editor that shows changes of a changeset. */
+/** A diff editor that shows changes of the active changeset. */
 export interface ReviewDiff {
   readonly left: vscode.Uri;
   readonly right: vscode.Uri;
@@ -85,7 +85,6 @@ export class ReviewDiffs {
       return;
     }
 
-    const { changeId } = state;
     const isReviewed = file.status === "reviewed";
     const side = isReviewed ? "base" : "shadow";
     // The title describes the comparison instead of the status of the file. The
@@ -93,7 +92,7 @@ export class ReviewDiffs {
     const suffix = isReviewed ? "(all changes)" : "(unreviewed changes)";
     await vscode.commands.executeCommand(
       "vscode.diff",
-      toReviewUri({ changeId, side, path }),
+      toReviewUri({ side, path }),
       this.rightSide(state, file),
       `${posix.basename(path)} ${suffix}`,
       options,
@@ -121,8 +120,7 @@ export class ReviewDiffs {
     const entry = state.entries.get(path)?.changeset;
     // VS Code would show the target of a symbolic link instead of the link.
     if (!entry || entry.mode === SYMLINK_MODE) {
-      const { changeId } = state;
-      return toReviewUri({ changeId, side: "changeset", path });
+      return toReviewUri({ side: "changeset", path });
     }
     return this.session.fileUri(path);
   }

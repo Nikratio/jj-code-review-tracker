@@ -25,6 +25,10 @@ Clicking a file opens a diff between its reviewed state and the working copy,
 showing only unreviewed changes. If the file is already fully reviewed, the diff
 compares against the parent changeset and its title includes "(all changes)".
 
+Review diffs that are already open follow the active changeset: after `jj edit`,
+they show the same files in the new changeset. While `@` can't be reviewed, the
+left side keeps its last content, and changes can't be marked.
+
 The right side of the diff is the regular working-copy file, so editing and
 language features work as in a normal editor. Standard VS Code diff editor
 settings (such as side-by-side or inline view) apply.
