@@ -75,6 +75,13 @@ frees the disk space.
 - Git 2.43 or newer
 - VS Code 1.100 or newer
 
+By default, JJ Review runs the `jj` in `$PATH`. To use a different one, set its
+path in `jjk.jjPath`, a setting of
+[Jujutsu Kaizen](https://github.com/keanemind/jjk) that JJ Review also reads.
+The setting works without that extension, but you then have to add it to
+`settings.json` by hand. If JJ Review has already found a working jj, reload the
+window after you change the setting.
+
 JJ Review runs jj and Git, so it is disabled in untrusted workspaces.
 
 ## Building and testing

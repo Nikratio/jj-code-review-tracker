@@ -30,6 +30,15 @@ function rebaseOntoSibling(
 }
 
 describe("review store", () => {
+  it("runs the configured jj program", async () => {
+    const repo = TestRepo.create();
+    const jjPath = repo.path("missing-jj");
+    await assert.rejects(Reviewer.open(repo, { jjPath }), {
+      name: "CommandError",
+      message: /missing-jj.*exist/,
+    });
+  });
+
   it("tracks every kind of change separately", async () => {
     const repo = TestRepo.create({ colocate: true });
     repo.write({

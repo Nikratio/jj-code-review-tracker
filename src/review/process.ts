@@ -1,4 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { basename, resolve as resolvePath } from "node:path";
 import { CommandError } from "./errors";
 
 /** Receives diagnostic messages. VS Code's `LogOutputChannel` satisfies it. */
@@ -81,7 +83,8 @@ export function run(
     child.on("close", onClose);
     child.on("error", (error) => {
       clearTimeout(timer);
-      reject(new CommandError(command, args, error.message));
+      const details = describeStartError(command, cwd, error);
+      reject(new CommandError(command, args, details));
     });
 
     const onTimeout = async () => {
@@ -94,6 +97,27 @@ export function run(
     };
     const timer = setTimeout(() => void onTimeout(), timeoutMs);
   });
+}
+
+/** Return a message for the user about a command that can't be started. */
+function describeStartError(
+  command: string,
+  cwd: string,
+  error: NodeJS.ErrnoException,
+): string {
+  // ENOENT is also reported if the working directory doesn't exist.
+  if (error.code !== "ENOENT" || !existsSync(cwd)) {
+    return error.message;
+  }
+  const isBareName = basename(command) === command;
+  if (isBareName) {
+    return "program not found in $PATH";
+  }
+  // ENOENT is also reported if a script exists, but its interpreter doesn't.
+  if (existsSync(resolvePath(cwd, command))) {
+    return error.message;
+  }
+  return "file doesn't exist";
 }
 
 /**

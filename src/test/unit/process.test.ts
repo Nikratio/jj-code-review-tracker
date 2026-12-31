@@ -11,6 +11,15 @@ import { run } from "../../review/process";
  */
 const MAX_DURATION_MS = 10_000;
 
+describe("command that can't be started", () => {
+  it("is reported as missing if it isn't in $PATH", async () => {
+    await assert.rejects(run("no-such-program", [], { cwd: os.tmpdir() }), {
+      name: "CommandError",
+      message: /no-such-program.*\$PATH/,
+    });
+  });
+});
+
 describe("command that exceeds its time limit", () => {
   let directory: string;
   let start: number;

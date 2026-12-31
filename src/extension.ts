@@ -109,13 +109,32 @@ async function openStore(
   root: string,
   log: vscode.LogOutputChannel,
 ): Promise<ReviewStore> {
-  const store = await ReviewStore.open(root, { logger: log });
+  const store = await ReviewStore.open(root, {
+    jjPath: configuredJjPath(root),
+    logger: log,
+  });
   try {
     await store.cleanUp();
   } catch (error) {
     log.error(error as Error);
   }
   return store;
+}
+
+/**
+ * Return the path of jj from the settings that apply to the directory *root*.
+ *
+ * If the path is unset or empty, return `undefined`.
+ */
+function configuredJjPath(root: string): string | undefined {
+  // Read the setting of the extension Jujutsu Kaizen instead of defining our
+  // own, so that users have to configure the path only once. VS Code returns the
+  // value from settings.json even if that extension isn't installed.
+  const settings = vscode.workspace.getConfiguration(
+    "jjk",
+    vscode.Uri.file(root),
+  );
+  return settings.get<string | null>("jjPath") || undefined;
 }
 
 /** Set a context key while the active tab is a review diff. */

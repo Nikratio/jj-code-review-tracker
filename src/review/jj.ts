@@ -51,7 +51,9 @@ const ACTIVE_COMMIT_TEMPLATE = jsonObject({
 
 /** Runs jj in one workspace. */
 export class Jj {
+  /** @param program Name or path of the jj program. */
   constructor(
+    private readonly program: string,
     private readonly directory: string,
     private readonly logger?: Logger,
   ) {}
@@ -96,7 +98,7 @@ export class Jj {
 
   private async run(...args: string[]): Promise<string> {
     const { stdout } = await run(
-      "jj",
+      this.program,
       [
         "--no-pager",
         "--color",

@@ -23,6 +23,8 @@ const FINISHED_LIFETIME_MS = 30 * DAY_IN_MS;
 const MAXIMUM_LIFETIME_MS = 180 * DAY_IN_MS;
 
 export interface StoreOptions {
+  /** Name or path of the jj program, by default `jj`. */
+  readonly jjPath?: string;
   readonly logger?: Logger;
   /** Returns the current time. */
   readonly now?: () => Date;
@@ -66,9 +68,9 @@ export class ReviewStore {
    */
   static async open(
     directory: string,
-    { logger, now = () => new Date() }: StoreOptions = {},
+    { jjPath = "jj", logger, now = () => new Date() }: StoreOptions = {},
   ): Promise<ReviewStore> {
-    const jj = new Jj(directory, logger);
+    const jj = new Jj(jjPath, directory, logger);
     requireVersion("jj", await jj.version(), [0, 40]);
     const gitDirectory = await jj.gitDirectory();
     const git = await Git.open(gitDirectory, logger);
