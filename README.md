@@ -62,6 +62,9 @@ focus, or manually via the refresh button. Edits made outside VS Code appear on
 the next refresh, or within a few seconds when running alongside
 [Jujutsu Kaizen](https://github.com/keanemind/jjk).
 
+If a jj or Git command takes longer than 60 seconds, JJ Review stops it and
+shows an error. The next refresh tries again.
+
 On startup, JJ Review deletes old review state: 30 days after the last mark for
 immutable or hidden changesets, and 180 days otherwise. Running `jj util gc`
 frees the disk space.
