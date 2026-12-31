@@ -23,7 +23,7 @@ checkbox to mark the whole file as reviewed or reset it to unreviewed.
 
 Clicking a file opens a diff between its reviewed state and the working copy,
 showing only unreviewed changes. If the file is already fully reviewed, the diff
-compares against the parent changeset and its title includes "(reviewed)".
+compares against the parent changeset and its title includes "(all changes)".
 
 The right side of the diff is the regular working-copy file, so editing and
 language features work as in a normal editor. Standard VS Code diff editor

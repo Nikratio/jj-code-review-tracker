@@ -269,8 +269,7 @@ function captureDiff(titleUri: vscode.Uri | undefined): DiffSnapshot {
   const { changeId, path, side: leftSide } = diff.leftVersion;
   if (leftSide !== "shadow") {
     throw new MarkRefusedError(
-      "This diff shows reviewed changes. If the file has new changes, open it " +
-        "from the panel again.",
+      "This diff shows all changes. Open the file from the panel to mark changes.",
     );
   }
 

@@ -170,7 +170,7 @@ describe("marking lines", () => {
 
     // This diff shows the changes since the parent, not the unreviewed ones.
     await panel.click("a.ts");
-    assert.match((await activeDiff()).title, /reviewed/);
+    assert.equal((await activeDiff()).title, "a.ts (all changes)");
     const reviewedEditor = await focusSide("right");
     repo.write({ "a.ts": "edited again\n" });
     await assertText(right, "edited again\n");

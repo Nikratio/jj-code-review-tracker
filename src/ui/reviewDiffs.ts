@@ -52,8 +52,8 @@ export class ReviewDiffs {
   /**
    * If a file is reviewed, refresh the state to detect new changes to the file.
    *
-   * Callers should do this before they call `open`. Otherwise the title of the
-   * diff can contain "(reviewed)" although the file has new content.
+   * Callers should do this before they call `open`. Otherwise `open` can show all
+   * changes of the file instead of only the unreviewed ones.
    */
   async refreshReviewedFile(path: string): Promise<void> {
     const { state } = this.session;
@@ -88,7 +88,9 @@ export class ReviewDiffs {
     const { changeId } = state;
     const isReviewed = file.status === "reviewed";
     const side = isReviewed ? "base" : "shadow";
-    const suffix = isReviewed ? "(reviewed)" : "(review)";
+    // The title describes the comparison instead of the status of the file. The
+    // status can change while the tab is open, and VS Code can't rename the tab.
+    const suffix = isReviewed ? "(all changes)" : "(unreviewed changes)";
     await vscode.commands.executeCommand(
       "vscode.diff",
       toReviewUri({ changeId, side, path }),

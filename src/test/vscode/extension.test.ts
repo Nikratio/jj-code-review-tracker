@@ -186,7 +186,7 @@ describe("extension", () => {
 
     await panel.click("a.ts");
     const { title, left, right } = await activeDiff();
-    assert.doesNotMatch(title, /reviewed/);
+    assert.equal(title, "a.ts (unreviewed changes)");
     assert.equal(left.getText(), "reviewed\n");
     assert.equal(
       vscode.workspace.fs.isWritableFileSystem(left.uri.scheme),
@@ -198,15 +198,15 @@ describe("extension", () => {
 
     await panel.click("a.ts");
     const reviewed = await activeDiff();
-    assert.equal(reviewed.title, "a.ts (reviewed)");
+    assert.equal(reviewed.title, "a.ts (all changes)");
     assert.equal(reviewed.left.getText(), "base\n");
     assert.equal(reviewed.right.uri.fsPath, repo.path("a.ts"));
 
-    // Files can change without a refresh. The changes must not appear in a diff
-    // with the title "(reviewed)".
+    // Files can change without a refresh. The click must still open the diff of
+    // the unreviewed changes.
     repo.write({ "a.ts": "edited\n" });
     await panel.click("a.ts");
-    assert.doesNotMatch((await activeDiff()).title, /reviewed/);
+    assert.equal((await activeDiff()).title, "a.ts (unreviewed changes)");
   });
 
   it("opens added, deleted, renamed and conflicted files", async () => {

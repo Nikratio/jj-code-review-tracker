@@ -108,17 +108,17 @@ describe("navigation", () => {
     // extension only moves the cursor.
     await openDiff("start.txt", 1);
     await goToDefinition();
-    await assertPosition("start.txt (review) 6:4");
+    await assertPosition("start.txt (unreviewed changes) 6:4");
     await goBack();
-    await assertPosition("start.txt (review) 1:1");
+    await assertPosition("start.txt (unreviewed changes) 1:1");
 
     await openDiff("start.txt", 2);
     await vscode.commands.executeCommand("jjReview.goToTypeDefinition");
-    await assertPosition("unreviewed.txt (review) 20:4");
+    await assertPosition("unreviewed.txt (unreviewed changes) 20:4");
 
     await openDiff("start.txt", 3);
     await vscode.commands.executeCommand("jjReview.goToImplementation");
-    await assertPosition("reviewed.txt (reviewed) 20:4");
+    await assertPosition("reviewed.txt (all changes) 20:4");
 
     await openDiff("start.txt", 4);
     const jump = vscode.commands.executeCommand("jjReview.goToReferences");
@@ -145,12 +145,12 @@ describe("navigation", () => {
     await goToDefinition();
     await assertPosition("unchanged.txt 25:4");
     await goToDefinition();
-    await assertPosition("second.txt (review) 30:4");
+    await assertPosition("second.txt (unreviewed changes) 30:4");
 
     await goBack();
     await assertPosition("unchanged.txt 25:4");
     await goBack();
-    await assertPosition("first.txt (review) 15:1");
+    await assertPosition("first.txt (unreviewed changes) 15:1");
     assert.equal(activeTab().isPreview, false);
   });
 
@@ -239,7 +239,7 @@ function activeTab(): vscode.Tab {
  * Wait until the active tab and its cursor are as expected.
  *
  * @param expected The title of the tab, the line and the column, for example
- * `a.txt (review) 3:1`.
+ * `a.txt (unreviewed changes) 3:1`.
  */
 async function assertPosition(expected: string): Promise<void> {
   await eventually(() => {
